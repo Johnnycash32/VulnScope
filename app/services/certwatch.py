@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-import socket
-import ssl
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
+
+import requests
+
+from app.core.config import get_settings
 
 
 def _compute_grade(status: str, days: int | None, proto: str, bits: int) -> str:
@@ -28,12 +30,23 @@ def _compute_grade(status: str, days: int | None, proto: str, bits: int) -> str:
     return grade
 
 
-def check_certificate(domain: str) -> dict[str, Any]:
-    """Fetch SSL/TLS certificate info for a domain using stdlib only.
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
-    Returns a dict with: domain, issuer, expiry_date, status, days_remaining,
-    ssl_grade, error.
+
+def check_certificate(domain: str) -> dict[str, Any]:
+    """Check a domain's SSL/TLS certificate via the CertWatch API.
+
+    Calls the external CertWatch service (POST /v1/ssl/check) and maps its
+    response to the dict VulnScope expects:
+    domain, issuer, expiry_date, status, days_remaining, ssl_grade, error.
     """
+    settings = get_settings()
     result: dict[str, Any] = {
         "domain": domain,
         "issuer": None,
@@ -44,70 +57,60 @@ def check_certificate(domain: str) -> dict[str, Any]:
         "error": None,
     }
 
-    # Strip scheme if present so socket.connect works
+    if not settings.certwatch_api_key:
+        result["status"] = "error"
+        result["error"] = "CertWatch API key not configured (set CERTWATCH_API_KEY)"
+        return result
+
     host = domain.replace("https://", "").replace("http://", "").split("/")[0]
-    port = 443
 
     try:
-        ctx = ssl.create_default_context()
-        with socket.create_connection((host, port), timeout=10) as sock, \
-             ctx.wrap_socket(sock, server_hostname=host) as ssock:
-                cert: dict[str, Any] = ssock.getpeercert()
-                proto = ssock.version() or ""
-                bits = 0
-                try:
-                    ciph = ssock.cipher()
-                    if ciph:
-                        bits = ciph[2] or 0
-                except Exception:  # noqa: BLE001
-                    bits = 0
-
-        # Parse issuer (list of tuples -> dict)
-        issuer_raw = cert.get("issuer", ())
-        issuer_parts: list[str] = []
-        for component in issuer_raw:
-            for key, value in component:
-                issuer_parts.append(f"{key}={value}")
-        result["issuer"] = ", ".join(issuer_parts) or None
-
-        # Parse expiry date
-        not_after = cert.get("notAfter")
-        if not_after:
-            # Format example: 'Sep 15 12:00:00 2026 GMT'
-            expiry = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(
-                tzinfo=UTC
-            )
-            result["expiry_date"] = expiry
-
-            now = datetime.now(UTC)
-            delta = expiry - now
-            result["days_remaining"] = delta.days
-
-            if delta.days < 0:
-                result["status"] = "expired"
-            elif delta.days <= 14:
-                result["status"] = "expiring_soon"
-            else:
-                result["status"] = "valid"
-
-        result["ssl_grade"] = _compute_grade(
-            result["status"], result["days_remaining"], proto, bits
+        resp = requests.post(
+            f"{settings.certwatch_api_base}/v1/ssl/check",
+            json={"domain": host, "port": 443},
+            headers={"Authorization": f"Bearer {settings.certwatch_api_key}"},
+            timeout=30,
         )
+    except requests.RequestException as exc:
+        result["status"] = "error"
+        result["error"] = f"CertWatch API unreachable: {exc}"
+        return result
 
-    except ssl.SSLCertVerificationError as exc:
+    if resp.status_code != 200:
         result["status"] = "error"
-        result["error"] = f"Certificate verification failed: {exc}"
-    except socket.gaierror as exc:
-        result["status"] = "error"
-        result["error"] = f"DNS resolution failed: {exc}"
-    except TimeoutError as exc:
-        result["status"] = "error"
-        result["error"] = f"Connection timed out: {exc}"
-    except OSError as exc:
-        result["status"] = "error"
-        result["error"] = f"Connection error: {exc}"
-    except Exception as exc:  # noqa: BLE001
-        result["status"] = "error"
-        result["error"] = str(exc)
+        try:
+            detail = resp.json().get("detail")
+            result["error"] = f"CertWatch API error {resp.status_code}: {detail}"
+        except Exception:  # noqa: BLE001
+            result["error"] = f"CertWatch API error {resp.status_code}"
+        return result
 
+    data = resp.json()
+    cert = data.get("certificate") or {}
+    tls = data.get("tls") or {}
+    cw_status = data.get("status", "unknown")
+    days = cert.get("days_remaining")
+    proto = tls.get("negotiated_version") or ""
+    cipher = tls.get("cipher") or ()
+    bits = 0
+    try:
+        if cipher and len(cipher) > 2:
+            bits = cipher[2] or 0
+    except Exception:  # noqa: BLE001
+        bits = 0
+
+    result["domain"] = data.get("domain", host)
+    result["issuer"] = cert.get("issuer")
+    result["expiry_date"] = _parse_iso(cert.get("not_after"))
+    result["days_remaining"] = days
+
+    if cw_status == "expired":
+        result["status"] = "expired"
+    elif cw_status == "valid":
+        result["status"] = "expiring_soon" if (days is not None and days <= 14) else "valid"
+    else:
+        result["status"] = "error"
+        result["error"] = data.get("error") or f"CertWatch status: {cw_status}"
+
+    result["ssl_grade"] = _compute_grade(result["status"], days, proto, bits)
     return result

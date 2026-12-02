@@ -57,6 +57,10 @@ services:
       ZAP_API_KEY: ${ZAP_API_KEY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CERTWATCH_API_BASE: ${CERTWATCH_API_BASE:-http://host.docker.internal:8001}
+      CERTWATCH_API_KEY: ${CERTWATCH_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
 

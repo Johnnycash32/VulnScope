@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
+    certwatch_api_base: str = "http://host.docker.internal:8001"
+    certwatch_api_key: str = ""
+
     @property
     def is_production(self) -> bool:
         return self.environment.strip().lower() in {"prod", "production"}
