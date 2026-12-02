@@ -39,13 +39,15 @@ def _parse_iso(value: str | None) -> datetime | None:
         return None
 
 
-def check_certificate(domain: str) -> dict[str, Any]:
-    """Check a domain's SSL/TLS certificate via the CertWatch API.
+def check_certificate(domain: str, api_key: str | None) -> dict[str, Any] | None:
+    """Check a domain's SSL/TLS certificate via the CertWatch API (BYOK).
 
-    Calls the external CertWatch service (POST /v1/ssl/check) and maps its
-    response to the dict VulnScope expects:
-    domain, issuer, expiry_date, status, days_remaining, ssl_grade, error.
+    Uses the caller's CertWatch API key. Returns None if no key is provided
+    (so the UI can show the onboarding/paywall screen).
     """
+    if not api_key:
+        return None
+
     settings = get_settings()
     result: dict[str, Any] = {
         "domain": domain,
@@ -57,18 +59,13 @@ def check_certificate(domain: str) -> dict[str, Any]:
         "error": None,
     }
 
-    if not settings.certwatch_api_key:
-        result["status"] = "error"
-        result["error"] = "CertWatch API key not configured (set CERTWATCH_API_KEY)"
-        return result
-
     host = domain.replace("https://", "").replace("http://", "").split("/")[0]
 
     try:
         resp = requests.post(
             f"{settings.certwatch_api_base}/v1/ssl/check",
             json={"domain": host, "port": 443},
-            headers={"Authorization": f"Bearer {settings.certwatch_api_key}"},
+            headers={"Authorization": f"Bearer {api_key}"},
             timeout=30,
         )
     except requests.RequestException as exc:

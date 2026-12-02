@@ -325,7 +325,12 @@ def create_app() -> FastAPI:
     ):
         if user is None:
             return RedirectResponse(url="/auth/login", status_code=status.HTTP_302_FOUND)
-        return templates.TemplateResponse(request, "certwatch.html", {"user": user})
+        has_key = bool(user.certwatch_api_key) or (
+            user.role == "admin" and bool(settings.certwatch_api_key)
+        )
+        return templates.TemplateResponse(
+            request, "certwatch.html", {"user": user, "has_certwatch_key": has_key}
+        )
 
     @app.get("/dashboard/runs")
     async def dashboard_runs(
@@ -343,6 +348,20 @@ def create_app() -> FastAPI:
             )
         ) or 0
         return {"running": running}
+
+    @app.get("/settings", response_class=HTMLResponse)
+    async def settings_page(
+        request: Request,
+        user: User | None = Depends(get_current_user_from_cookie_optional),
+    ):
+        if user is None:
+            return RedirectResponse(url="/auth/login", status_code=status.HTTP_302_FOUND)
+        has_key = bool(user.certwatch_api_key) or (
+            user.role == "admin" and bool(settings.certwatch_api_key)
+        )
+        return templates.TemplateResponse(
+            request, "settings.html", {"user": user, "has_certwatch_key": has_key}
+        )
 
     # ------------------------------------------------------------------
     # Sidebar tab pages (Coming Soon — never 404)

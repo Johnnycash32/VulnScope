@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.certwatch import CertWatch
 from app.models.user import User
@@ -14,6 +15,16 @@ from app.schemas.certwatch import CertWatchCreate, CertWatchOut, CertWatchResult
 from app.services import certwatch as certwatch_service
 
 router = APIRouter(prefix="/certwatch", tags=["certwatch"])
+
+
+def _resolve_key(user: User) -> str | None:
+    """Return the user's CertWatch key, or the global key for admins (fallback)."""
+    if user.certwatch_api_key:
+        return user.certwatch_api_key
+    settings = get_settings()
+    if user.role == "admin" and settings.certwatch_api_key:
+        return settings.certwatch_api_key
+    return None
 
 
 def _status_to_badge(status: str) -> str:
@@ -60,8 +71,14 @@ def add_cert_watch(
             detail="Domain already being monitored",
         )
 
-    # Fetch live certificate info
-    check = certwatch_service.check_certificate(payload.domain)
+    # Fetch live certificate info using the caller's key (BYOK)
+    api_key = _resolve_key(user)
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No CertWatch API key. Connect your CertWatch account in Settings first.",
+        )
+    check = certwatch_service.check_certificate(payload.domain, api_key)
 
     watch = CertWatch(
         user_id=user.id,
@@ -112,7 +129,13 @@ def recheck_cert_watch(
             detail="Certificate watch not found",
         )
 
-    check = certwatch_service.check_certificate(watch.domain)
+    api_key = _resolve_key(user)
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No CertWatch API key. Connect your CertWatch account in Settings first.",
+        )
+    check = certwatch_service.check_certificate(watch.domain, api_key)
     now = datetime.now(UTC)
 
     watch.issuer = check.get("issuer")
@@ -131,5 +154,6 @@ def recheck_cert_watch(
         expiry_date=watch.expiry_date,
         status=watch.status,  # type: ignore[arg-type]
         days_remaining=watch.days_remaining,
+        ssl_grade=watch.ssl_grade,
         error=check.get("error"),
     )

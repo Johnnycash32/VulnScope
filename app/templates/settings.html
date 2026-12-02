@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/static/logo.png">
+<title>Settings | VulnScope</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { font-family: 'Inter', sans-serif; }
+  body { background: #050a12; color: #e2e8f0; }
+  .card { background: linear-gradient(145deg, #0f1724, #0a1018); border: 1px solid #1a2332; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+  .toast { position: fixed; top: 1rem; right: 1rem; z-index: 60; padding: 0.75rem 1.25rem; border-radius: 0.5rem; font-size: 0.85rem; color: #000; }
+  .toast-success { background: #00ff88; }
+  .toast-error { background: #ff3b5c; color: #fff; }
+</style>
+</head>
+<body class="min-h-screen">
+  <div id="toastContainer"></div>
+  <div class="max-w-3xl mx-auto p-6">
+    <header class="mb-8">
+      <a href="/dashboard" class="text-cyan-400 hover:text-white text-sm flex items-center gap-2 mb-4">
+        <i class="fas fa-arrow-left"></i> Back to Dashboard
+      </a>
+      <h1 class="text-3xl font-bold flex items-center gap-2"><i class="fas fa-cog text-cyan-400"></i> Settings</h1>
+      <p class="text-gray-400 text-sm mt-2">Manage your account and integrations.</p>
+    </header>
+
+    <!-- Integrations -->
+    <div class="card p-6 mb-6">
+      <h2 class="text-lg font-semibold flex items-center gap-2 mb-4"><i class="fas fa-plug text-green-400"></i> Integrations</h2>
+
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="font-semibold text-sm flex items-center gap-2"><i class="fas fa-certificate text-blue-400"></i> CertWatch <span class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">BYOK</span></h3>
+          <p class="text-xs text-gray-400 mt-1">Connect your own CertWatch account to unlock continuous SSL monitoring.</p>
+        </div>
+        <span id="certStatus" class="text-xs px-2 py-1 rounded-full {% if has_certwatch_key %}bg-green-500/20 text-green-400{% else %}bg-gray-500/20 text-gray-400{% endif %}">{% if has_certwatch_key %}Connected{% else %}Not Connected{% endif %}</span>
+      </div>
+
+      <label class="block text-xs text-gray-400 mb-2 font-medium">CertWatch API Key</label>
+      <div class="flex gap-2">
+        <input type="password" id="certwatchKey" placeholder="cw_live_…" class="flex-1 bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm mono outline-none focus:border-blue-400">
+        <button onclick="saveCertwatchKey()" id="saveBtn" class="bg-gradient-to-r from-blue-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap">Save</button>
+      </div>
+      <p class="text-[11px] text-gray-500 mt-2">Get a key from your CertWatch dashboard. Your key is stored securely and only used for your account.</p>
+      <a href="http://localhost:8000/keys" target="_blank" rel="noopener" class="text-xs text-blue-400 hover:underline mt-2 inline-block">Open CertWatch to get a key →</a>
+    </div>
+  </div>
+
+<script>
+function toast(msg, type = 'success') {
+  const c = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast toast-' + type;
+  el.textContent = msg;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+async function saveCertwatchKey() {
+  const key = document.getElementById('certwatchKey').value.trim();
+  const btn = document.getElementById('saveBtn');
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+  try {
+    const res = await fetch('/users/me/certwatch-key', {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ certwatch_api_key: key || null }),
+    });
+    if (res.ok) {
+      toast('CertWatch key saved');
+      document.getElementById('certStatus').textContent = key ? 'Connected' : 'Not Connected';
+      document.getElementById('certStatus').className = 'text-xs px-2 py-1 rounded-full ' + (key ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400');
+      document.getElementById('certwatchKey').value = '';
+    } else {
+      const e = await res.json().catch(() => ({}));
+      toast(e.detail || 'Failed to save', 'error');
+    }
+  } catch (e) { toast('Network error', 'error'); }
+  finally { btn.disabled = false; btn.innerHTML = orig; }
+}
+</script>
+</body>
+</html>

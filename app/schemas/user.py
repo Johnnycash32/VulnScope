@@ -13,3 +13,7 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     created_at: datetime
+
+
+class CertWatchKeyUpdate(BaseModel):
+    certwatch_api_key: str | None = None

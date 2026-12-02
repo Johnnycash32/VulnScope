@@ -78,6 +78,7 @@
       </div>
     </header>
 
+    {% if has_certwatch_key %}
     <div class="card">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 p-6 border-b border-gray-800">
         <div>
@@ -121,6 +122,23 @@
         <tbody id="certTableBody" class="text-sm"></tbody>
       </table>
     </div>
+    {% else %}
+    <!-- Paywall / Onboarding (no key connected) -->
+    <div class="card p-10 text-center relative overflow-hidden">
+      <div class="absolute -top-10 -right-10 w-56 h-56 bg-blue-500/10 rounded-full blur-3xl"></div>
+      <div class="relative">
+        <div class="w-20 h-20 mx-auto mb-5 rounded-full bg-gradient-to-br from-blue-500/30 to-cyan-500/20 border border-blue-500/40 flex items-center justify-center">
+          <i class="fas fa-lock text-blue-300 text-3xl"></i>
+        </div>
+        <h2 class="text-2xl font-bold mb-2">Unlock Continuous SSL Monitoring</h2>
+        <p class="text-gray-400 text-sm max-w-md mx-auto mb-6">Connect your standalone CertWatch account to monitor domains and track certificate expirations. Paste your <span class="mono text-blue-300">cw_live_…</span> API key in Settings to activate your premium dashboard.</p>
+        <div class="flex flex-wrap gap-3 justify-center">
+          <a href="/settings" class="bg-gradient-to-r from-blue-500 to-cyan-500 text-black font-semibold px-6 py-3 rounded-lg flex items-center gap-2 hover:opacity-90 transition"><i class="fas fa-key"></i> Connect CertWatch Account</a>
+          <a href="http://localhost:8000/keys" target="_blank" rel="noopener" class="px-6 py-3 border border-blue-500/40 text-blue-300 rounded-lg flex items-center gap-2 hover:bg-blue-500/10 transition"><i class="fas fa-external-link-alt"></i> Get a CertWatch Key</a>
+        </div>
+      </div>
+    </div>
+    {% endif %}
 
     <!-- Premium locked cards (monetization UI, below the table) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
@@ -387,7 +405,9 @@ async function deleteCert(id) {
   }
 }
 
+{% if has_certwatch_key %}
 loadCertWatches();
+{% endif %}
 
 // --- Premium / monetization UI ---
 function upgradeModal() {
