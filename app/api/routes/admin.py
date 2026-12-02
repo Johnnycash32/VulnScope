@@ -85,11 +85,12 @@ def get_system_stats(
         select(func.count(Scan.id)).where(Scan.created_at >= week_ago)
     ) or 0
 
-    vulns_total = db.scalar(select(func.count(Scan.id)).select_from(Scan.__table__))  # placeholder
-    # Get vulnerability stats
     vulns_total = db.scalar(select(func.count(Vulnerability.id))) or 0
+    # Match the dashboard: aggregate by CVSS severity (not the ZAP "risk" label)
     high_risk_vulns = db.scalar(
-        select(func.count(Vulnerability.id)).where(Vulnerability.risk == "High")
+        select(func.count(Vulnerability.id)).where(
+            Vulnerability.cvss_severity == "High"
+        )
     ) or 0
 
     return SystemStats(
