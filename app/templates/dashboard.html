@@ -113,7 +113,15 @@
   /* Hero image swap for light mode */
   html.light .hero-img-dark { display: none; }
   html.light .hero-img-light { display: block; }
-  html.light .hero-glow { background: #ffffff; }
+  html.light .hero-grad-dark { display: none; }
+  html.light .hero-grad-light { display: block; }
+  html.light .hero-card { background: #ffffff; }
+  html.light .hero-card h2 { color: #111827; }
+  html.light .hero-card p { color: #4b5563; }
+  html.light .hero-card .text-gray-400 { color: #6b7280; }
+  html.light .hero-card .text-gray-500 { color: #9ca3af; }
+  html.light .hero-card .bg-black\/40 { background: rgba(0,0,0,0.05); border-color: #d1d5db; }
+  html.light .hero-card input { color: #111827; }
   .toast-info { background: var(--cyan); color: #000; }
   .modal-overlay {
     position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.6);
@@ -226,13 +234,14 @@
   <section id="dashboard" class="p-6 space-y-6">
     <!-- Hero + Stats -->
     <div class="flex flex-wrap gap-6">
-      <div class="flex-1 min-w-[340px] card relative overflow-hidden min-h-[250px] flex items-center bg-[#0d1520]">
+      <div class="flex-1 min-w-[340px] card hero-card relative overflow-hidden min-h-[250px] flex items-center bg-[#0d1520]">
         <!-- IMAGE ON THE RIGHT (swaps for light mode) -->
         <img src="/static/globe-hero.jpg" class="hero-img hero-img-dark absolute right-0 top-0 h-full w-full md:w-[65%] object-cover object-right opacity-90" alt="Cyber Globe">
         <img src="/static/globe-hero-2.jpg" class="hero-img hero-img-light absolute right-0 top-0 h-full w-full md:w-[65%] object-cover object-right opacity-90 hidden" alt="Cyber Globe">
 
-        <!-- GRADIENT BLEND: Solid left fading to transparent right -->
-        <div class="absolute inset-0 bg-gradient-to-r from-[#0d1520] via-[#0d1520]/90 to-transparent"></div>
+        <!-- GRADIENT BLEND (swaps for light mode) -->
+        <div class="hero-grad hero-grad-dark absolute inset-0 bg-gradient-to-r from-[#0d1520] via-[#0d1520]/90 to-transparent"></div>
+        <div class="hero-grad hero-grad-light absolute inset-0 bg-gradient-to-r from-white via-white/90 to-transparent hidden"></div>
 
         <!-- TEXT CONTAINER: Center-Left -->
         <div class="relative z-10 p-8 w-full md:w-3/5">
