@@ -39,6 +39,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> Token:
     return Token(access_token=create_access_token(user.id), token_type="bearer")
 
 
+@router.get("/logout")
+def logout() -> RedirectResponse:
+    response = RedirectResponse(url="/auth/login", status_code=status.HTTP_302_FOUND)
+    response.delete_cookie("access_token")
+    return response
+
+
 @router.get("/google")
 async def google_login(request: Request):
     redirect_uri = "http://localhost:8000/auth/google/callback"
