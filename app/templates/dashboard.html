@@ -110,6 +110,10 @@
   html.light header { background: #ffffff; border-color: #e5e7eb; }
   html.light aside { background: #ffffff; border-color: #e5e7eb; }
   html.light .mono { color: #0891b2; }
+  /* Hero image swap for light mode */
+  html.light .hero-img-dark { display: none; }
+  html.light .hero-img-light { display: block; }
+  html.light .hero-glow { background: #ffffff; }
   .toast-info { background: var(--cyan); color: #000; }
   .modal-overlay {
     position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.6);
@@ -223,8 +227,9 @@
     <!-- Hero + Stats -->
     <div class="flex flex-wrap gap-6">
       <div class="flex-1 min-w-[340px] card relative overflow-hidden min-h-[250px] flex items-center bg-[#0d1520]">
-        <!-- IMAGE ON THE RIGHT -->
-        <img src="/static/globe-hero.jpg" class="absolute right-0 top-0 h-full w-full md:w-[65%] object-cover object-right opacity-90" alt="Cyber Globe">
+        <!-- IMAGE ON THE RIGHT (swaps for light mode) -->
+        <img src="/static/globe-hero.jpg" class="hero-img hero-img-dark absolute right-0 top-0 h-full w-full md:w-[65%] object-cover object-right opacity-90" alt="Cyber Globe">
+        <img src="/static/globe-hero-2.jpg" class="hero-img hero-img-light absolute right-0 top-0 h-full w-full md:w-[65%] object-cover object-right opacity-90 hidden" alt="Cyber Globe">
 
         <!-- GRADIENT BLEND: Solid left fading to transparent right -->
         <div class="absolute inset-0 bg-gradient-to-r from-[#0d1520] via-[#0d1520]/90 to-transparent"></div>

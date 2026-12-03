@@ -1,68 +1,44 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/png" href="/static/logo.png">
-<title>Settings | VulnScope</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-  * { font-family: 'Inter', sans-serif; }
-  body { background: #050a12; color: #e2e8f0; }
-  .card { background: linear-gradient(145deg, #0f1724, #0a1018); border: 1px solid #1a2332; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
-  .toast { position: fixed; top: 1rem; right: 1rem; z-index: 60; padding: 0.75rem 1.25rem; border-radius: 0.5rem; font-size: 0.85rem; color: #000; }
-  .toast-success { background: #00ff88; }
-  .toast-error { background: #ff3b5c; color: #fff; }
-  select { color-scheme: dark; }
-  select option { background: #0d1520; color: #e2e8f0; }
-  select option:hover { background: #0d1520; color: #00f0ff; }
-</style>
-</head>
-<body class="min-h-screen">
-  <div id="toastContainer"></div>
-  <div class="max-w-3xl mx-auto p-6">
-    <header class="mb-8">
-      <a href="/dashboard" class="text-cyan-400 hover:text-white text-sm flex items-center gap-2 mb-4">
-        <i class="fas fa-arrow-left"></i> Back to Dashboard
-      </a>
-      <h1 class="text-3xl font-bold flex items-center gap-2"><i class="fas fa-cog text-cyan-400"></i> Settings</h1>
-      <p class="text-gray-400 text-sm mt-2">Manage your account and integrations.</p>
-    </header>
+{% extends "base.html" %}
+{% block title %}Settings | VulnScope{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <a href="/dashboard" class="text-cyan-400 hover:text-white text-sm flex items-center gap-2 mb-3"><i class="fas fa-arrow-left"></i> Back to Dashboard</a>
+  <h1 class="text-3xl font-bold flex items-center gap-2"><i class="fas fa-cog text-cyan-400"></i> Settings</h1>
+  <p class="text-gray-400 text-sm mt-2">Manage your account and integrations.</p>
+</div>
 
-    <!-- Integrations (BYOK) -->
-    <div class="card p-6 mb-6">
-      <h2 class="text-lg font-semibold flex items-center gap-2 mb-2"><i class="fas fa-plug text-green-400"></i> Integrations <span class="text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">BYOK</span></h2>
-      <p class="text-xs text-gray-400 mb-5">VulnScope supports BYOK (Bring Your Own Key) integrations. Add API keys for tools like CertWatch, Snyk, or Burp Suite to unlock dedicated monitoring widgets. Each key is used only for your account.</p>
+<div class="card p-6 mb-6">
+  <h2 class="text-lg font-semibold flex items-center gap-2 mb-2"><i class="fas fa-plug text-green-400"></i> Integrations <span class="text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">BYOK</span></h2>
+  <p class="text-xs text-gray-400 mb-5">VulnScope supports BYOK (Bring Your Own Key) integrations. Add API keys for tools like CertWatch, Snyk, or Burp Suite to unlock dedicated monitoring widgets. Each key is used only for your account.</p>
 
-      <label class="block text-xs text-gray-400 mb-2 font-medium">Select Integration</label>
-      <select id="toolSelect" class="w-full bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-green-400 mb-3">
-        <option value="CertWatch">CertWatch — SSL/TLS Monitoring</option>
-        <option value="Snyk">Snyk — Dependency & Code Security</option>
-        <option value="Burp Suite">Burp Suite — Web App Security</option>
-      </select>
+  <label class="block text-xs text-gray-400 mb-2 font-medium">Select Integration</label>
+  <select id="toolSelect" class="w-full bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-green-400 mb-3">
+    <option value="CertWatch">CertWatch — SSL/TLS Monitoring</option>
+    <option value="Snyk">Snyk — Dependency &amp; Code Security</option>
+    <option value="Burp Suite">Burp Suite — Web App Security</option>
+  </select>
 
-      <label class="block text-xs text-gray-400 mb-2 font-medium">API Key</label>
-      <div class="flex gap-2">
-        <input type="password" id="apiKeyInput" placeholder="Paste your API key…" class="flex-1 bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm mono outline-none focus:border-green-400">
-        <button onclick="saveIntegration()" id="saveBtn" class="bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap">Save &amp; Connect</button>
-      </div>
-
-      <div id="connectedList" class="mt-5"></div>
-    </div>
+  <label class="block text-xs text-gray-400 mb-2 font-medium">API Key</label>
+  <div class="flex gap-2">
+    <input type="password" id="apiKeyInput" placeholder="Paste your API key…" class="flex-1 bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm mono outline-none focus:border-green-400">
+    <button onclick="saveIntegration()" id="saveBtn" class="bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap">Save &amp; Connect</button>
   </div>
+  <p class="text-[11px] text-gray-500 mt-3">VulnScope supports BYOK (Bring Your Own Key) integrations. Add API keys for tools like CertWatch, Snyk, or Burp Suite to unlock dedicated monitoring widgets. Each key is used only for your account.</p>
+  <div id="connectedList" class="mt-5"></div>
+</div>
+{% endblock %}
 
-<script>
+{% block scripts %}
 function toast(msg, type = 'success') {
   const c = document.getElementById('toastContainer');
+  let cont = c;
+  if (!cont) { cont = document.createElement('div'); cont.id='toastContainer'; cont.className='fixed top-4 right-4 z-50 flex flex-col gap-2'; document.body.appendChild(cont); }
   const el = document.createElement('div');
-  el.className = 'toast toast-' + type;
+  el.className = 'px-4 py-2 rounded-lg text-sm text-black ' + (type==='error'?'bg-red-500 text-white':'bg-green-400');
   el.textContent = msg;
-  c.appendChild(el);
+  cont.appendChild(el);
   setTimeout(() => el.remove(), 3500);
 }
-
 async function saveIntegration() {
   const tool = document.getElementById('toolSelect').value;
   const key = document.getElementById('apiKeyInput').value.trim();
@@ -70,38 +46,17 @@ async function saveIntegration() {
   const orig = btn.innerHTML;
   btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
   try {
-    const res = await fetch('/users/me/integrations', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool, api_key: key || null }),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      toast(tool + (key ? ' connected' : ' disconnected'));
-      document.getElementById('apiKeyInput').value = '';
-      renderConnected(d.connected);
-    } else {
-      toast('Failed to save', 'error');
-    }
+    const res = await fetch('/users/me/integrations', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, api_key: key || null }) });
+    if (res.ok) { const d = await res.json(); toast(tool + (key ? ' connected' : ' disconnected')); document.getElementById('apiKeyInput').value = ''; renderConnected(d.connected); }
+    else { toast('Failed to save', 'error'); }
   } catch (e) { toast('Network error', 'error'); }
   finally { btn.disabled = false; btn.innerHTML = orig; }
 }
-
 function renderConnected(tools) {
   const el = document.getElementById('connectedList');
   if (!tools || !tools.length) { el.innerHTML = '<p class="text-xs text-gray-500">No integrations connected yet.</p>'; return; }
   el.innerHTML = '<p class="text-xs text-gray-400 mb-2 font-medium">Connected:</p>' + tools.map(t =>
     `<div class="flex items-center justify-between bg-black/30 rounded-lg px-3 py-2 mb-2"><span class="text-sm text-green-400"><i class="fas fa-check-circle mr-2"></i>${t}</span><a href="/integrations/${encodeURIComponent(t)}" class="text-xs text-cyan-400 hover:underline">Open →</a></div>`).join('');
 }
-
-// load current connections
-(async () => {
-  try {
-    const res = await fetch('/users/me/integrations', { credentials: 'include' });
-    if (res.ok) { const d = await res.json(); renderConnected(d.connected); }
-  } catch (e) {}
-})();
-</script>
-</body>
-</html>
+(async () => { try { const res = await fetch('/users/me/integrations', { credentials: 'include' }); if (res.ok) { const d = await res.json(); renderConnected(d.connected); } } catch (e) {} })();
+{% endblock %}

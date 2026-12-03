@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/static/logo.png">
+<title>{% block title %}VulnScope{% endblock %}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { font-family: 'Inter', sans-serif; }
+  body { background: #050a12; color: #e2e8f0; }
+  .card { background: linear-gradient(145deg, #0f1724, #0a1018); border: 1px solid #1a2332; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+  .glow-green { text-shadow: 0 0 12px rgba(0,255,136,0.6); }
+  /* Light mode */
+  html.light body { background: #f3f4f6; color: #111827; }
+  html.light .card { background: #ffffff; border-color: #e5e7eb; }
+  html.light .text-gray-400 { color: #6b7280; }
+  html.light .text-gray-500 { color: #9ca3af; }
+  html.light .text-gray-300 { color: #4b5563; }
+  html.light .border-gray-800 { border-color: #e5e7eb; }
+  html.light .border-gray-700 { border-color: #d1d5db; }
+  html.light .bg-black\/40 { background: rgba(0,0,0,0.04); }
+  html.light .bg-white\/5 { background: rgba(0,0,0,0.04); }
+  html.light header { background: #ffffff !important; border-color: #e5e7eb !important; }
+  html.light .mono { color: #0891b2; }
+  {% block styles %}{% endblock %}
+</style>
+</head>
+<body class="min-h-screen">
+  <header class="sticky top-0 z-40 bg-[#0a1018]/95 backdrop-blur border-b border-gray-800">
+    <div class="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between">
+      <a href="/dashboard" class="flex items-center gap-2 font-bold text-lg">
+        <img src="/static/logo.png" class="w-8 h-8 object-contain" alt="VulnScope">
+        <span>Vuln<span class="text-cyan-400">Scope</span></span>
+      </a>
+      <div class="flex items-center gap-3">
+        <button onclick="toggleTheme()" id="themeBtn" class="text-gray-400 hover:text-white transition px-2" aria-label="Toggle theme"><i class="fas fa-moon" id="themeIcon"></i></button>
+        <div class="relative">
+          <button onclick="toggleNotif()" id="notifBtn" class="relative text-gray-400 hover:text-white transition" aria-label="Notifications">
+            <i class="fas fa-bell"></i>
+            <span id="notifDot" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-[10px] rounded-full flex items-center justify-center"></span>
+          </button>
+          <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-80 card p-0 overflow-hidden z-50">
+            <div class="px-4 py-3 border-b border-gray-800 font-semibold text-sm flex items-center gap-2"><i class="fas fa-bell text-cyan-400"></i> Notifications</div>
+            <div id="notifList" class="max-h-80 overflow-y-auto"></div>
+          </div>
+        </div>
+        <div class="relative">
+          <button onclick="toggleUserMenu()" id="userBtn" class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-sm font-bold">{% if user %}{{ (user.email or 'U')[0:2]|upper }}{% else %}U{% endif %}</div>
+            <div class="text-sm text-left hidden sm:block">
+              <p class="font-medium">{{ user.email if user else 'Account' }}</p>
+              <p class="text-[11px] text-gray-500">{{ user.role if user else '' }}</p>
+            </div>
+            <i class="fas fa-chevron-down text-xs text-gray-500"></i>
+          </button>
+          <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 card p-0 overflow-hidden z-50">
+            <a href="/dashboard" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-white/5"><i class="fas fa-gauge text-cyan-400 w-4"></i> Dashboard</a>
+            <a href="/settings" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-white/5"><i class="fas fa-cog text-cyan-400 w-4"></i> Settings</a>
+            <a href="/auth/logout" class="flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-white/5 border-t border-gray-800"><i class="fas fa-sign-out-alt w-4"></i> Logout</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-6">
+    {% block content %}{% endblock %}
+  </main>
+
+<script>
+function toggleUserMenu() { document.getElementById('userDropdown').classList.toggle('hidden'); }
+document.addEventListener('click', (e) => {
+  const um = document.getElementById('userDropdown');
+  if (!um.classList.contains('hidden') && !e.target.closest('#userDropdown') && !e.target.closest('#userBtn')) um.classList.add('hidden');
+});
+function applyTheme(t) {
+  document.documentElement.classList.toggle('light', t === 'light');
+  const ic = document.getElementById('themeIcon');
+  if (ic) ic.className = t === 'light' ? 'fas fa-sun' : 'fas fa-moon';
+}
+function toggleTheme() {
+  const t = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+  localStorage.setItem('theme', t);
+  applyTheme(t);
+}
+applyTheme(localStorage.getItem('theme') || 'dark');
+
+let notifiedDomains = new Set();
+let clearedAt = parseInt(localStorage.getItem('notifClearedAt') || '0');
+function toggleNotif() {
+  const dd = document.getElementById('notifDropdown');
+  dd.classList.toggle('hidden');
+  if (!dd.classList.contains('hidden')) document.getElementById('notifDot').classList.add('hidden');
+}
+function clearNotifs() {
+  localStorage.setItem('notifClearedAt', String(Date.now()));
+  clearedAt = Date.now();
+  document.getElementById('notifList').innerHTML = '<p class="px-4 py-4 text-xs text-gray-500 text-center">No notifications.</p>';
+  document.getElementById('notifDot').classList.add('hidden');
+}
+document.addEventListener('click', (e) => {
+  const dd = document.getElementById('notifDropdown');
+  if (!dd.classList.contains('hidden') && !e.target.closest('#notifDropdown') && !e.target.closest('#notifBtn')) dd.classList.add('hidden');
+});
+function esc(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+async function pollAlerts() {
+  try {
+    const r = await fetch('/dashboard/alerts', { credentials: 'include' });
+    if (!r.ok) return;
+    const alerts = (await r.json()).filter(a => a.completed_at && new Date(a.completed_at).getTime() > clearedAt);
+    const seen = new Set(); const unique = [];
+    for (const a of alerts) { if (!seen.has(a.target_url)) { seen.add(a.target_url); unique.push(a); } if (unique.length >= 5) break; }
+    const list = document.getElementById('notifList');
+    list.innerHTML = unique.length ? unique.map(a => {
+      const danger = a.critical > 0 || a.high > 0;
+      const icon = danger ? 'fa-triangle-exclamation text-red-400' : 'fa-circle-check text-green-400';
+      const msg = danger ? `Warning: Critical/High vulnerabilities found on ${a.target_url}` : `Scan complete for ${a.target_url}.`;
+      return `<div class="flex items-start gap-3 px-4 py-3 border-b border-gray-800"><i class="fas ${icon} mt-0.5"></i><span class="text-xs leading-snug">${esc(msg)}</span></div>`;
+    }).join('') + '<div class="px-4 py-2 text-right"><button onclick="clearNotifs()" class="text-xs text-red-400 hover:underline">Clear All</button></div>'
+      : '<p class="px-4 py-4 text-xs text-gray-500 text-center">No notifications.</p>';
+    unique.forEach(a => {
+      if (!notifiedDomains.has(a.target_url)) {
+        notifiedDomains.add(a.target_url);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(a.critical>0||a.high>0?'Critical vulnerabilities found':'Scan complete', { body: a.target_url });
+        }
+        document.getElementById('notifDot').classList.remove('hidden');
+      }
+    });
+  } catch (e) {}
+}
+setInterval(pollAlerts, 15000);
+pollAlerts();
+if ('Notification' in window && Notification.permission === 'default') { Notification.requestPermission(); }
+{% block scripts %}{% endblock %}
+</script>
+</body>
+</html>

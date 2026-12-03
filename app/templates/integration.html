@@ -1,37 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/png" href="/static/logo.png">
-<title>{{ tool }} Integration | VulnScope</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-  * { font-family: 'Inter', sans-serif; }
-  body { background: #050a12; color: #e2e8f0; }
-  .card { background: linear-gradient(145deg, #0f1724, #0a1018); border: 1px solid #1a2332; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
-  .spin { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-</style>
-</head>
-<body class="min-h-screen">
-  <div class="max-w-3xl mx-auto p-6">
-    <header class="mb-8">
-      <a href="/dashboard" class="text-cyan-400 hover:text-white text-sm flex items-center gap-2 mb-4">
-        <i class="fas fa-arrow-left"></i> Back to Dashboard
-      </a>
-      <h1 class="text-3xl font-bold flex items-center gap-2"><i class="fas fa-plug text-green-400"></i> {{ tool }}</h1>
-    </header>
-
-    <div class="card p-10 text-center">
-      <div class="w-20 h-20 mx-auto mb-5 rounded-full bg-gradient-to-br from-green-500/30 to-cyan-500/20 border border-green-500/40 flex items-center justify-center">
-        <i class="fas fa-circle-notch spin text-green-300 text-3xl"></i>
-      </div>
-      <h2 class="text-2xl font-bold mb-2">{{ tool }} Integration Active</h2>
-      <p class="text-gray-400 text-sm max-w-md mx-auto">Syncing data from your {{ tool }} account. Your dedicated monitoring widget will appear here once the initial sync completes.</p>
-    </div>
+{% extends "base.html" %}
+{% block title %}{{ tool }} Integration | VulnScope{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <a href="/dashboard" class="text-cyan-400 hover:text-white text-sm flex items-center gap-2 mb-3"><i class="fas fa-arrow-left"></i> Back to Dashboard</a>
+  <h1 class="text-3xl font-bold flex items-center gap-2"><i class="fas fa-plug text-green-400"></i> {{ tool }}</h1>
+</div>
+<div class="card p-10 text-center">
+  <div class="w-20 h-20 mx-auto mb-5 rounded-full bg-gradient-to-br from-green-500/30 to-cyan-500/20 border border-green-500/40 flex items-center justify-center">
+    <i class="fas fa-circle-notch spin text-green-300 text-3xl"></i>
   </div>
-</body>
-</html>
+  <h2 class="text-2xl font-bold mb-2">{{ tool }} Integration Active</h2>
+  <p class="text-gray-400 text-sm max-w-md mx-auto">Syncing data from your {{ tool }} account. Your dedicated monitoring widget will appear here once the initial sync completes.</p>
+</div>
+{% endblock %}
+{% block styles %}
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+{% endblock %}
