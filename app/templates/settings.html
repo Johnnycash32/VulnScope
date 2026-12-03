@@ -28,25 +28,25 @@
       <p class="text-gray-400 text-sm mt-2">Manage your account and integrations.</p>
     </header>
 
-    <!-- Integrations -->
+    <!-- Integrations (BYOK) -->
     <div class="card p-6 mb-6">
-      <h2 class="text-lg font-semibold flex items-center gap-2 mb-4"><i class="fas fa-plug text-green-400"></i> Integrations</h2>
+      <h2 class="text-lg font-semibold flex items-center gap-2 mb-2"><i class="fas fa-plug text-green-400"></i> Integrations <span class="text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">BYOK</span></h2>
+      <p class="text-xs text-gray-400 mb-5">VulnScope supports BYOK (Bring Your Own Key) integrations. Add API keys for tools like CertWatch, Snyk, or Burp Suite to unlock dedicated monitoring widgets. Each key is used only for your account.</p>
 
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h3 class="font-semibold text-sm flex items-center gap-2"><i class="fas fa-certificate text-blue-400"></i> CertWatch <span class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">BYOK</span></h3>
-          <p class="text-xs text-gray-400 mt-1">Connect your own CertWatch account to unlock continuous SSL monitoring.</p>
-        </div>
-        <span id="certStatus" class="text-xs px-2 py-1 rounded-full {% if has_certwatch_key %}bg-green-500/20 text-green-400{% else %}bg-gray-500/20 text-gray-400{% endif %}">{% if has_certwatch_key %}Connected{% else %}Not Connected{% endif %}</span>
-      </div>
+      <label class="block text-xs text-gray-400 mb-2 font-medium">Select Integration</label>
+      <select id="toolSelect" class="w-full bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm outline-none focus:border-green-400 mb-3">
+        <option value="CertWatch">CertWatch — SSL/TLS Monitoring</option>
+        <option value="Snyk">Snyk — Dependency & Code Security</option>
+        <option value="Burp Suite">Burp Suite — Web App Security</option>
+      </select>
 
-      <label class="block text-xs text-gray-400 mb-2 font-medium">CertWatch API Key</label>
+      <label class="block text-xs text-gray-400 mb-2 font-medium">API Key</label>
       <div class="flex gap-2">
-        <input type="password" id="certwatchKey" placeholder="cw_live_…" class="flex-1 bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm mono outline-none focus:border-blue-400">
-        <button onclick="saveCertwatchKey()" id="saveBtn" class="bg-gradient-to-r from-blue-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap">Save</button>
+        <input type="password" id="apiKeyInput" placeholder="Paste your API key…" class="flex-1 bg-black/40 border border-gray-700 rounded-lg px-4 py-2.5 text-sm mono outline-none focus:border-green-400">
+        <button onclick="saveIntegration()" id="saveBtn" class="bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap">Save &amp; Connect</button>
       </div>
-      <p class="text-[11px] text-gray-500 mt-2">Get a key from your CertWatch dashboard. Your key is stored securely and only used for your account.</p>
-      <a href="http://localhost:8000/keys" target="_blank" rel="noopener" class="text-xs text-blue-400 hover:underline mt-2 inline-block">Open CertWatch to get a key →</a>
+
+      <div id="connectedList" class="mt-5"></div>
     </div>
   </div>
 
@@ -60,30 +60,45 @@ function toast(msg, type = 'success') {
   setTimeout(() => el.remove(), 3500);
 }
 
-async function saveCertwatchKey() {
-  const key = document.getElementById('certwatchKey').value.trim();
+async function saveIntegration() {
+  const tool = document.getElementById('toolSelect').value;
+  const key = document.getElementById('apiKeyInput').value.trim();
   const btn = document.getElementById('saveBtn');
   const orig = btn.innerHTML;
   btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
   try {
-    const res = await fetch('/users/me/certwatch-key', {
-      method: 'PATCH',
+    const res = await fetch('/users/me/integrations', {
+      method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ certwatch_api_key: key || null }),
+      body: JSON.stringify({ tool, api_key: key || null }),
     });
     if (res.ok) {
-      toast('CertWatch key saved');
-      document.getElementById('certStatus').textContent = key ? 'Connected' : 'Not Connected';
-      document.getElementById('certStatus').className = 'text-xs px-2 py-1 rounded-full ' + (key ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400');
-      document.getElementById('certwatchKey').value = '';
+      const d = await res.json();
+      toast(tool + (key ? ' connected' : ' disconnected'));
+      document.getElementById('apiKeyInput').value = '';
+      renderConnected(d.connected);
     } else {
-      const e = await res.json().catch(() => ({}));
-      toast(e.detail || 'Failed to save', 'error');
+      toast('Failed to save', 'error');
     }
   } catch (e) { toast('Network error', 'error'); }
   finally { btn.disabled = false; btn.innerHTML = orig; }
 }
+
+function renderConnected(tools) {
+  const el = document.getElementById('connectedList');
+  if (!tools || !tools.length) { el.innerHTML = '<p class="text-xs text-gray-500">No integrations connected yet.</p>'; return; }
+  el.innerHTML = '<p class="text-xs text-gray-400 mb-2 font-medium">Connected:</p>' + tools.map(t =>
+    `<div class="flex items-center justify-between bg-black/30 rounded-lg px-3 py-2 mb-2"><span class="text-sm text-green-400"><i class="fas fa-check-circle mr-2"></i>${t}</span><a href="/integrations/${encodeURIComponent(t)}" class="text-xs text-cyan-400 hover:underline">Open →</a></div>`).join('');
+}
+
+// load current connections
+(async () => {
+  try {
+    const res = await fetch('/users/me/integrations', { credentials: 'include' });
+    if (res.ok) { const d = await res.json(); renderConnected(d.connected); }
+  } catch (e) {}
+})();
 </script>
 </body>
 </html>

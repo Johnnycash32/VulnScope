@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Request, status
@@ -13,7 +14,6 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.deps import (
     get_current_user_from_cookie_optional,
-    get_current_user_optional,
 )
 from app.api.routes import admin, auth, certwatch, reports, scans, scheduled_scans, targets, users
 from app.core.config import get_settings
@@ -24,6 +24,17 @@ from app.models.target import Target
 from app.models.user import User
 
 templates = Jinja2Templates(directory="app/templates")
+
+
+def _connected_integrations(user: User) -> list[str]:
+    """Return the list of BYOK integration tool names a user has connected."""
+    if not user.integrations_json:
+        return []
+    try:
+        data = json.loads(user.integrations_json)
+        return list(data.keys())
+    except (json.JSONDecodeError, AttributeError):
+        return []
 
 
 def create_app() -> FastAPI:
@@ -66,7 +77,7 @@ def create_app() -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     async def root(
         request: Request,
-        user: User | None = Depends(get_current_user_optional),
+        user: User | None = Depends(get_current_user_from_cookie_optional),
     ) -> RedirectResponse:
         if user:
             return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
@@ -315,6 +326,7 @@ def create_app() -> FastAPI:
                 "scan_trend": scan_trend,
                 "vuln_trend": vuln_trend,
                 "secure_trend": secure_trend,
+                "connected_integrations": _connected_integrations(user),
             },
         )
 
@@ -348,6 +360,40 @@ def create_app() -> FastAPI:
             )
         ) or 0
         return {"running": running}
+
+    @app.get("/dashboard/alerts")
+    async def dashboard_alerts(
+        user: User | None = Depends(get_current_user_from_cookie_optional),
+        db: Session = Depends(get_db),
+    ) -> list[dict]:
+        if user is None:
+            return []
+        scans = db.execute(
+            select(Scan)
+            .options(selectinload(Scan.vulnerabilities))
+            .join(Target, Target.id == Scan.target_id)
+            .where(Target.user_id == user.id, Scan.status == "completed")
+            .order_by(Scan.completed_at.desc())
+            .limit(10)
+        ).scalars().all()
+        alerts = []
+        for s in scans:
+            crit = sum(1 for v in s.vulnerabilities if v.cvss_severity == "Critical")
+            high = sum(1 for v in s.vulnerabilities if v.cvss_severity == "High")
+            alerts.append({
+                "id": s.id,
+                "target_url": s.target.url if s.target else "",
+                "completed_at": s.completed_at.isoformat() if s.completed_at else None,
+                "critical": crit,
+                "high": high,
+            })
+        return alerts
+
+    @app.get("/integrations/{tool}", response_class=HTMLResponse)
+    async def integration_page(request: Request, tool: str) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request, "integration.html", {"tool": tool}
+        )
 
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(

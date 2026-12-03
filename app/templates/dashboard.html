@@ -143,6 +143,9 @@
     <a onclick="show('resources')" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-400 hover:bg-white/5 cursor-pointer"><i class="fas fa-book-open w-5"></i> Resources</a>
     <a href="/developers" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-400 hover:bg-white/5 cursor-pointer"><i class="fas fa-users w-5"></i> Developers</a>
     <a href="/settings" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-400 hover:bg-white/5 cursor-pointer"><i class="fas fa-cog w-5"></i> Settings</a>
+    {% for tool in connected_integrations %}
+    <a href="/integrations/{{ tool }}" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-400 hover:bg-white/5 cursor-pointer"><i class="fas fa-plug w-5 text-green-400"></i> {{ tool }}</a>
+    {% endfor %}
     {% if user.role == 'admin' %}
     <a onclick="show('admin')" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-400 hover:bg-white/5 cursor-pointer"><i class="fas fa-user-shield w-5"></i> Admin Panel <span class="ml-auto text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded">Admin</span></a>
     {% endif %}
@@ -171,8 +174,14 @@
         <span class="text-green-400">System Online</span>
       </div>
       <div class="relative">
-        <i class="fas fa-bell text-gray-400"></i>
-        <span class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-[10px] rounded-full flex items-center justify-center">3</span>
+        <button onclick="toggleNotif()" id="notifBtn" class="relative text-gray-400 hover:text-white transition" aria-label="Notifications">
+          <i class="fas fa-bell"></i>
+          <span id="notifDot" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-[10px] rounded-full flex items-center justify-center"></span>
+        </button>
+        <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-80 card p-0 overflow-hidden z-50">
+          <div class="px-4 py-3 border-b border-gray-800 font-semibold text-sm flex items-center gap-2"><i class="fas fa-bell text-cyan-400"></i> Notifications</div>
+          <div id="notifList" class="max-h-80 overflow-y-auto"></div>
+        </div>
       </div>
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 flex items-center justify-center text-sm font-bold">JE</div>
@@ -225,7 +234,7 @@
           </div>
           <p class="text-3xl font-bold mt-2">{{ total_scans }}</p>
           <p class="text-xs text-gray-500">Total Scans</p>
-          <canvas id="spark1" class="mt-2 h-8"></canvas>
+          <canvas id="spark1" class="mt-2 h-12"></canvas>
         </div>
         <div class="flex-1 min-w-[120px] card stat-card p-4 border-red-500/30 hover:border-cyan-500/50 transition-colors duration-300">
           <div class="flex justify-between items-start">
@@ -234,7 +243,7 @@
           </div>
           <p class="text-3xl font-bold mt-2 text-red-400">{{ issues_found }}</p>
           <p class="text-xs text-gray-500">Issues Found</p>
-          <canvas id="spark2" class="mt-2 h-8"></canvas>
+          <canvas id="spark2" class="mt-2 h-12"></canvas>
         </div>
         <div class="flex-1 min-w-[120px] card stat-card p-4 border-green-500/30 hover:border-cyan-500/50 transition-colors duration-300">
           <div class="flex justify-between items-start">
@@ -243,7 +252,7 @@
           </div>
           <p class="text-3xl font-bold mt-2 text-green-400">{{ sites_secure }}%</p>
           <p class="text-xs text-gray-500">Sites Secure</p>
-          <canvas id="spark3" class="mt-2 h-8"></canvas>
+          <canvas id="spark3" class="mt-2 h-12"></canvas>
         </div>
       </div>
     </div>
@@ -620,6 +629,39 @@
 </main>
 
 <script>
+// --- Notifications (bell) ---
+function toggleNotif() { document.getElementById('notifDropdown').classList.toggle('hidden'); }
+let seenAlerts = new Set();
+async function pollAlerts() {
+  try {
+    const r = await fetch('/dashboard/alerts', { credentials: 'include' });
+    if (!r.ok) return;
+    const alerts = await r.json();
+    const list = document.getElementById('notifList');
+    list.innerHTML = alerts.length ? alerts.map(a => {
+      const danger = a.critical > 0 || a.high > 0;
+      const icon = danger ? 'fa-triangle-exclamation text-red-400' : 'fa-circle-check text-green-400';
+      const msg = danger
+        ? `Warning: Critical/High vulnerabilities found on ${a.target_url}`
+        : `Scan for ${a.target_url} is complete. Click to view.`;
+      return `<a href="#" onclick="viewScan(${a.id});return false;" class="flex items-start gap-3 px-4 py-3 border-b border-gray-800 hover:bg-white/5"><i class="fas ${icon} mt-0.5"></i><span class="text-xs leading-snug">${escapeHtml(msg)}</span></a>`;
+    }).join('') : '<p class="px-4 py-4 text-xs text-gray-500">No notifications yet.</p>';
+    alerts.forEach(a => {
+      if (!seenAlerts.has(a.id)) {
+        seenAlerts.add(a.id);
+        const danger = a.critical > 0 || a.high > 0;
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(danger ? 'Critical vulnerabilities found' : 'Scan complete', { body: a.target_url });
+        }
+        document.getElementById('notifDot').classList.remove('hidden');
+      }
+    });
+  } catch (e) {}
+}
+setInterval(pollAlerts, 15000);
+pollAlerts();
+if ('Notification' in window && Notification.permission === 'default') { Notification.requestPermission(); }
+
 // --- Auto-refresh ONLY when a running scan completes (no continuous reload) ---
 {% if has_running_scans %}
 (function () {
@@ -1041,7 +1083,7 @@ function spark(id, data, color) {
   new Chart(document.getElementById(id), {
     type: 'line',
     data: { labels: Array(data.length).fill(''), datasets: [{ data, borderColor: color, borderWidth: 3, pointRadius: 0, tension: 0.4, fill: false }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false } } }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true, grace: '10%' } } }
   });
 }
 spark('spark1', {{ scan_trend | tojson }}, cyan);
