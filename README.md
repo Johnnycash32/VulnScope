@@ -212,81 +212,199 @@ ruff check .
 
 ## How to use the app
 
-### 1. Start the app
+### What you'll need before you start
 
-**With Docker:**
-```bash
-docker compose up --build -d
-```
-Then open http://localhost:8000 and log in (or register).
-
-### 2. Create an account
-
-- Go to http://localhost:8000/auth/register (or /auth/login if you already have an account).
-- Alternatively, click **"Continue with Google"** to sign in with any Gmail account (an account is created automatically on first login).
-
-### 3. Add a target (website you want to scan)
-
-On the Dashboard / New Scan page:
-
-1. Enter your website URL (e.g. `https://example.com`).
-2. Check the authorization box (confirm you own or have permission to test the domain).
-3. Click **Start Scan**.
-4. VulnScope creates a target and generates a verification token. A verification panel appears with three tabs.
-
-### 4. Verify ownership (required before scanning)
-
-Choose one of three methods in the verification panel:
-
-**A) File Upload**
-- Click **"Need help? Show step-by-step instructions"** under the File Upload tab for a walkthrough.
-- Copy the token, create a file named `{token}.txt` in your site's root folder (e.g. `public_html` or `www`), paste the token inside exactly (no extra spaces/newlines), save it, then click **Verify & Start Scan**.
-
-**B) DNS TXT Record**
-- Copy the token.
-- Log into your domain registrar (GoDaddy, Namecheap, Cloudflare, etc.) → DNS Management / Zone Editor.
-- Add a new record: Type `TXT`, Name/Host `_vulnscope` (or `_vulnscope.yourdomain.com`), Value/Content = the token.
-- Save. DNS changes may take 5–30 minutes to propagate, then click **Verify & Start Scan**.
-
-**C) HTML Meta Tag**
-- Copy the meta tag shown (e.g. `<meta name="vulnscope-site-verification" content="...">`).
-- Open your site's main page file (usually `index.html`).
-- Paste the meta tag inside the `<head>` section, right below your `<title>` tag.
-- Save, upload to your server, then click **Verify & Start Scan**.
-
-Verification checks File → DNS → Meta Tag in order. Any one exact match verifies the target; scanning stays blocked until verification succeeds.
-
-### 5. Start and view scans
-
-Once verified:
-
-1. Click **Verify & Start Scan** — the scan begins and results appear in 1–3 minutes.
-2. The dashboard auto-refreshes when a running scan completes.
-3. View findings on the Dashboard (stats, severity donut, recent scans) or in **Scan History**.
-4. Click **Details →** on any scan for the full vulnerability list with CVSS scores, risk levels, and remediation code.
-
-### 6. Export a report
-
-From a scan's detail view or the Reports page:
-
-- PDF: `/scans/{scan_id}/report?format=pdf`
-- HTML: `/scans/{scan_id}/report?format=html`
-- JSON: `/scans/{scan_id}/report?format=json`
-
-### 7. CertWatch (SSL/TLS monitoring)
-
-- Go to **CertWatch** in the sidebar.
-- Add a domain (e.g. `example.com`) to monitor its certificate expiry, issuer, and days remaining.
-- Use **Re-check** to check a domain's certificate on demand. CertWatch relies on an external API integration (bring-your-own API key).
-
-### Admin Panel (admins only)
-
-- Users with the `admin` role see **Admin Panel** in the sidebar.
-- View all users, targets, scans, and system statistics; promote/demote users.
+- Docker + Docker Compose installed and running, OR Python 3.11+ with `uvicorn` installed.
+- A website you own (or have explicit written permission to test). VulnScope will not let you scan a domain until you prove ownership.
+- About 5–10 minutes for setup and your first verification.
 
 ---
 
-## API overview
+### Step 0 — Start the app
+
+**Option A: Docker Compose (recommended)**
+
+```bash
+# From the project root (the folder containing docker-compose.yml)
+docker compose up --build -d
+```
+
+This starts 5 services: `db` (Postgres), `redis`, `zap` (OWASP ZAP), `api` (FastAPI), and `celery_worker`. Wait for all containers to report `healthy`.
+
+**Option B: Local (no Docker)**
+
+```bash
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # Windows
+# source .venv/bin/activate           # Linux/macOS
+
+pip install -e ".[dev]"
+cp .env.example .env
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000 in your browser. The login page is at http://localhost:8000/auth/login.
+
+---
+
+### Step 1 — Create an account
+
+1. Go to http://localhost:8000/auth/register.
+2. Enter a username, email, and password (minimum 8 characters), then click **Register**.
+3. You're logged in and taken to the Dashboard.
+
+**Alternative: Sign in with Google**
+- On the login or register page, click **"Continue with Google"**.
+- Sign in with any Gmail account. VulnScope creates an account for you automatically on first login and redirects you to the Dashboard.
+
+---
+
+### Step 2 — Add a target (the website you want to scan)
+
+On the Dashboard:
+
+1. In the **"Add website URL"** field, type your target domain, e.g. `https://example.com` or `https://testphp.vulnweb.com`.
+2. Check the box: **"I confirm I have authorization to scan this domain."** (Required — VulnScope will not proceed without it.)
+3. Click **Start Scan →**.
+
+VulnScope creates a `Target` record and generates a one-time verification token. A **verification panel** appears below the form with three tabs: **File Upload**, **DNS TXT**, and **HTML Meta Tag**.
+
+---
+
+### Step 3 — Verify ownership (required before scanning)
+
+VulnScope blocks all scanning until you prove you own (or control) the target. Choose any one of the three methods below. Each tab shows your token in a copyable box with a **Copy** button.
+
+#### Method A — File Upload (recommended for beginners)
+
+1. Copy the token from the File Upload tab.
+2. Log into your website's hosting control panel (cPanel, Plesk, FTP, etc.).
+3. Open your site's **root folder** — usually named `public_html`, `www`, or `httpdocs`.
+4. Create a new plain-text file named exactly: `{token}.txt` (replace `{token}` with your actual token).
+5. Paste the token inside the file — the **entire body must be exactly the token**, no extra spaces or newlines.
+6. Save the file and make sure it's publicly reachable at `https://yourdomain.com/{token}.txt`.
+7. Click **Verify & Start Scan**.
+
+> Need help? Click "Need help? Show step-by-step instructions" under the File Upload tab for a numbered walkthrough.
+
+#### Method B — DNS TXT Record (use if you can't upload files)
+
+1. Copy the token from the DNS TXT tab.
+2. Log into your domain registrar or DNS host (GoDaddy, Namecheap, Cloudflare, etc.).
+3. Open **DNS Management** or **DNS Zone Editor**.
+4. Add a new record:
+   - **Type:** `TXT`
+   - **Name/Host:** `_vulnscope` (or `_vulnscope.yourdomain.com`)
+   - **Value/Content:** paste the token
+   - **TTL:** leave default (e.g. 3600)
+5. Save the record. DNS changes may take **5–30 minutes** to propagate worldwide.
+8. Click **Verify & Start Scan**. If it fails immediately, wait a few minutes and try again.
+
+#### Method C — HTML Meta Tag (use if you edit site code)
+
+1. Copy the meta tag from the HTML Meta tab (it looks like `<meta name="vulnscope-site-verification" content="...">`).
+2. Open your website's homepage file (usually `index.html`).
+3. Find the `<head>` section near the top of the file.
+4. Paste the meta tag inside `<head>`, right below your `<title>` tag.
+5. Save the file and upload it to your server (overwrite the live `index.html`).
+6. Click **Verify & Start Scan**.
+
+#### After verification
+
+- VulnScope checks **File → DNS → Meta Tag** in order. Any one exact match verifies the target.
+- If all three fail, the API returns **HTTP 400** with the message: *"Verification failed. We could not find the token via File, DNS, or Meta Tag."*
+- Once verified, the token panel disappears and the scan starts automatically. Results appear in 1–3 minutes; the dashboard auto-refreshes when the scan completes.
+
+---
+
+### Step 4 — View scan results
+
+**Dashboard cards** (top of the page):
+- **Total Scans** — number of scans you've run.
+- **Issues Found** — total vulnerabilities across all your scans.
+- **Sites Secure %** — percentage of scanned targets with no findings.
+
+**Severity breakdown:**
+- Critical / High / Medium / Low / Info counts with color-coded dots.
+
+**Vulnerability donut chart** — visual split of findings by severity.
+
+**Recent Scans widget** — last few scans with status (✓ completed, ! failed, … running).
+
+**Scan History** page — full list of all your scans with target, status, date, and a **Details →** link.
+
+**Scan Details** page — for each vulnerability you'll see:
+- Name and CVE ID (if matched)
+- CVSS score and severity
+- Affected target URL
+- Recommended fix (remediation code where available)
+
+---
+
+### Step 5 — Export a report
+
+From a scan's **Details** page or the **Reports** page, download:
+
+| Format | URL pattern |
+|--------|-------------|
+| PDF | `/scans/{scan_id}/report?format=pdf` |
+| HTML | `/scans/{scan_id}/report?format=html` |
+| JSON | `/scans/{scan_id}/report?format=json` |
+
+PDF reports include risk summaries, CVE links, evidence, and remediation code — useful for sharing with stakeholders.
+
+---
+
+### Step 6 — CertWatch (SSL/TLS certificate monitoring)
+
+CertWatch watches your domains for certificate expiry **before** an outage happens — independent of vulnerability scanning.
+
+1. Click **CertWatch** in the sidebar.
+2. Click **Add Domain**, enter a domain (e.g. `example.com`), and submit.
+3. The table shows: Domain, Issuer, Expiry Date, Days Left, and Status.
+4. Click **Refresh All** or the per-domain **Re-check** button to check certificates on demand.
+
+> CertWatch relies on an external API integration (bring-your-own API key). If you haven't configured one, adding a domain still records it for tracking.
+
+---
+
+### Step 7 — Admin Panel (admins only)
+
+If your account has the `admin` role, you'll see **Admin Panel** in the sidebar:
+
+- **Users** table — all registered users, their roles, target count, and scan count.
+- **System statistics** — total scans, total issues, sites secure %, etc.
+- You can **promote or demote** users to admin.
+
+To become an admin, an existing admin must update your `role` in the database, or you can run the provided seed script:
+
+```bash
+docker exec vulnscope-api-1 python seed_demo.py
+```
+(This promotes `johneludini@gmail.com` to admin and sets the password to `password123`.)
+
+---
+
+### Common scenarios & troubleshooting
+
+| Problem | Likely cause | Fix |
+|---------|-------------|-----|
+| "Target not verified" (403) when starting a scan | You skipped Step 3 | Complete one of the three verification methods first. |
+| Verification fails for all 3 methods | Token file/TXT/meta tag doesn't exactly match | Double-check there are no trailing spaces/newlines; ensure the file is reachable over HTTPS; wait for DNS propagation (5–30 min). |
+| Scan stays "running" for a long time | ZAP active scan is crawling | Large sites take longer. Results appear when the scan completes; the dashboard auto-refreshes. |
+| "Scan failed" with an error message | ZAP couldn't reach the target | Confirm the URL is publicly reachable from the internet (not localhost/private IPs — the SSRF guard blocks those). |
+| Login page loops back to login | Invalid credentials or missing JWT_SECRET | Check your email/password; in production set `JWT_SECRET` in `.env`. |
+| CertWatch shows no data | No domains added yet | Add a domain on the CertWatch page, then click Re-check. |
+
+### Security reminders
+
+- **Only scan domains you own or have explicit permission to test.** VulnScope enforces ownership verification for exactly this reason.
+- Outbound verification fetches are protected by an SSRF guard — private/loopback/reserved IP addresses are rejected before any request is made.
+- Passwords are hashed with bcrypt; JWTs expire after 30 minutes by default. Set `JWT_SECRET` in production.
+
+---
+
 
 | Method | Path                    | Auth | Description                                        |
 | ------ | ----------------------- | ---- | -------------------------------------------------- |
