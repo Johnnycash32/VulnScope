@@ -382,7 +382,6 @@ To become an admin, an existing admin must update your `role` in the database, o
 ```bash
 docker exec vulnscope-api-1 python seed_demo.py
 ```
-(This promotes `johneludini@gmail.com` to admin and sets the password to `password123`.)
 
 ---
 
