@@ -7,10 +7,10 @@ server-rendered Jinja2 dashboard, CertWatch SSL/TLS certificate monitoring,
 scheduled/recurring scans, scan comparison/diff, admin features, and Google
 OAuth 2.0 login.
 
-> **Superpower update:** VulnScope now ships with **CertWatch**, a built-in
-> SSL/TLS certificate monitoring API that watches domains for expiry and
-> issues alerts — giving the platform proactive certificate intelligence on top
-> of its vulnerability scanning.
+> **Superpower update:** VulnScope now ships with **CertWatch**, an SSL/TLS
+> certificate monitoring integration that watches domains for expiry and issues
+> alerts via an external CertWatch API (BYOK) — giving the platform proactive
+> certificate intelligence alongside vulnerability scanning.
 
 ## Tech stack
 
@@ -53,7 +53,7 @@ app/
   api/routes/targets.py   /targets CRUD + verify
   api/routes/scans.py     /scans/{target_id} (start), /scans/{scan_id} (result)
   api/routes/certwatch.py /certwatch/ CRUD + re-check (SSL/TLS monitoring)
-  api/routes/scheduled_scans.py /scheduled_scans/ cron-based recurring scans
+  api/routes/scheduled_scans.py /scheduled-scans/ cron-based recurring scans
   api/routes/admin.py     /admin user management, global listing, system stats
   api/routes/reports.py   PDF/HTML/JSON scan report exports
   services/ownership.py   SSRF guard + ownership verification
@@ -229,11 +229,11 @@ ruff check .
 | POST   | `/certwatch/`           | yes  | Add a domain to CertWatch monitoring                |
 | DELETE | `/certwatch/{id}`       | yes  | Remove a domain from monitoring                     |
 | POST   | `/certwatch/{id}/check` | yes  | Re-check a domain's certificate now                 |
-| GET    | `/scheduled_scans/`     | yes  | List scheduled/recurring scans                      |
-| POST   | `/scheduled_scans/`     | yes  | Create a recurring scan schedule                    |
+| GET    | `/scheduled-scans/`     | yes  | List scheduled/recurring scans                      |
+| POST   | `/scheduled-scans/`     | yes  | Create a recurring scan schedule                    |
 | GET    | `/admin/users`          | admin| List all users                                      |
 | GET    | `/admin/stats`          | admin| System statistics                                   |
-| GET    | `/reports/{scan_id}`    | yes  | Export scan report (PDF/HTML/JSON)                  |
+| GET    | `/scans/{scan_id}/report`| yes | Export scan report (PDF/HTML/JSON)                  |
 
 ## Ownership verification
 
@@ -241,8 +241,8 @@ ruff check .
   `http` fallback) using `httpx` (timeout 10s, follows redirects). Verification
   succeeds only if the response is HTTP 200 **and** the body equals the token
   exactly (after stripping whitespace).
-- **dns**: the interface exists but returns `not_implemented`; a real DNS TXT
-  lookup of `_vulnscope.<host>` is wired in a later phase.
+- **dns**: performs a real DNS TXT record lookup of `_vulnscope.<host>` using
+  `dnspython`; verification succeeds only if a matching TXT record is found.
 
 ### SSRF protection
 
@@ -289,14 +289,14 @@ lives in `app/services/tasks.py`. ZAP runs in daemon mode
 - **Auth** — OAuth2 password flow + JWT, bcrypt password hashing, "Continue with Google" OAuth 2.0 login
 - **Target ownership verification** — file-based (`<host>/<token>.txt`) and DNS TXT (`_vulnscope.<host>`) methods, with SSRF guard
 - **Vulnerability scanning** — OWASP ZAP sidecar orchestrated by Celery + Redis; spider + active scan; findings persisted as Vulnerability records
-- **CVE / CVSS / vulnerability data** — Full NVD enrichment: CVSS vectors, CWE IDs, vendor advisories, exploit availability, published/modified dates
+- **CVE / CVSS / vulnerability data** — Keyword-based NVD enrichment: CVSS vectors, CWE IDs, vendor advisories, exploit availability, published/modified dates
 - **Reporting** — PDF (WeasyPrint), HTML, and JSON exports with risk summaries, CVE links, evidence, remediation code
 - **Dashboard** — Server-rendered Jinja2 UI with real-time stats, 7-day trend sparklines, vulnerability donut chart, recent scans, and severity breakdown
 - **DNS verification** — Real DNS TXT record lookup for `_vulnscope.<host>` (file method also supported)
 - **Admin features** — User management, global scan/target listing, system statistics, role promotion
 - **Scheduled/recurring scans** — Cron-based schedules with APScheduler, pause/resume, next-run tracking
 - **Scan comparison/diff** — Compare two scans for the same target: added/removed/changed vulnerabilities with risk/CVSS delta
-- **CertWatch (SSL/TLS monitoring)** — Monitor domains for certificate expiry, issuer, days remaining, and SSL grade; add/remove watches and re-check on demand
+- **CertWatch (SSL/TLS monitoring)** — Monitor domains for certificate expiry, issuer, days remaining, and SSL grade via an external CertWatch API integration (bring-your-own API key); add/remove watches and re-check on demand
 - **Google OAuth 2.0 login** — "Continue with Google" button on login/register; users can sign in with any Gmail account. Creates accounts automatically on first login.
 - **Web UI** — Server-rendered login, register, dashboard, CertWatch, reports, settings, developers, and admin pages with animated transparent logo, password visibility toggle, and a full-screen background image slideshow (7 landscape + 7 portrait images, orientation-aware, 8s crossfade)
 

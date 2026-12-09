@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     google_client_id: str = ""
     google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/auth/google/callback"
 
     certwatch_api_base: str = "http://host.docker.internal:8001"
     certwatch_api_key: str = ""
