@@ -1,11 +1,11 @@
 # VulnScope
 
 VulnScope is a web-based vulnerability assessment platform (academic capstone).
-This repository contains the **backend foundation plus a scanning engine**.
-It implements auth, target ownership verification, and ZAP-based vulnerability
-scanning backed by Celery + Redis. CVE/CVSS enrichment, reporting, and
-dashboards are planned for future phases (see [What's NOT built
-yet](#whats-not-built-yet)).
+It implements auth, target ownership verification, ZAP-based vulnerability
+scanning (Celery + Redis), CVE/CVSS enrichment, PDF/HTML/JSON reporting, a
+server-rendered Jinja2 dashboard, CertWatch SSL/TLS certificate monitoring,
+scheduled/recurring scans, scan comparison/diff, admin features, and Google
+OAuth 2.0 login.
 
 > **Superpower update:** VulnScope now ships with **CertWatch**, a built-in
 > SSL/TLS certificate monitoring API that watches domains for expiry and
@@ -21,6 +21,10 @@ yet](#whats-not-built-yet)).
 - Auth: OAuth2 password flow + JWT (python-jose) + bcrypt (passlib)
 - Background tasks: Celery + Redis
 - Scanning: OWASP ZAP (Docker sidecar, REST API)
+- Server-rendered UI: Jinja2 templates + Chart.js, vanilla JS/CSS
+- Reporting: WeasyPrint (PDF), HTML, JSON exports
+- DNS verification: dnspython (TXT `_vulnscope.<host>`)
+- Scheduled scans: APScheduler
 - Config via pydantic-settings reading `.env`
 - Docker + docker-compose (api, db, redis, zap, celery_worker)
 - Tests: pytest; Lint: Ruff
@@ -29,7 +33,7 @@ yet](#whats-not-built-yet)).
 
 ```
 app/
-  main.py                 FastAPI app factory + routes + /health
+  main.py                 FastAPI app factory + HTML + API routes + /health
   core/config.py          pydantic-settings config (env/.env)
   core/security.py        password hashing + JWT create/decode
   db/base.py              SQLAlchemy DeclarativeBase
@@ -37,27 +41,37 @@ app/
   models/user.py          User ORM model
   models/target.py        Target ORM model
   models/scan.py          Scan + Vulnerability ORM models
+  models/certwatch.py     CertWatch SSL/TLS watch ORM model
   schemas/user.py         User Pydantic schemas
   schemas/target.py       Target Pydantic schemas
   schemas/auth.py         Auth Pydantic schemas
   schemas/scan.py         Scan + Vulnerability Pydantic schemas
+  schemas/certwatch.py    CertWatch Pydantic schemas
   api/deps.py             get_current_user / get_current_admin
-  api/routes/auth.py      /auth/register, /auth/login
+  api/routes/auth.py      /auth/register, /auth/login, Google OAuth
   api/routes/users.py     /users/me
   api/routes/targets.py   /targets CRUD + verify
   api/routes/scans.py     /scans/{target_id} (start), /scans/{scan_id} (result)
   api/routes/certwatch.py /certwatch/ CRUD + re-check (SSL/TLS monitoring)
+  api/routes/scheduled_scans.py /scheduled_scans/ cron-based recurring scans
+  api/routes/admin.py     /admin user management, global listing, system stats
+  api/routes/reports.py   PDF/HTML/JSON scan report exports
   services/ownership.py   SSRF guard + ownership verification
   services/zap_client.py  OWASP ZAP REST API wrapper
+  services/certwatch.py   SSL/TLS certificate check (issuer, expiry, grade)
   services/tasks.py       Celery task run_zap_scan
   worker.py               Celery app configuration
-alembic/                  migrations (initial + scans/vulnerabilities schema)
+  templates/              Jinja2 HTML templates (login, register, dashboard,
+                          certwatch, report, developers, settings, admin, …)
+  static/                 CSS, JS, background images, globe hero, animated logo
+alembic/                  migrations (initial + scans/vulnerabilities/cert_watches)
 tests/                    pytest suite
 worker.py
 Dockerfile
 docker-compose.yml
 pyproject.toml
 .env.example
+vulnscope_database_backup.sql
 ```
 
 ## Configuration
@@ -140,6 +154,45 @@ The stack starts 5 services: `db` (Postgres), `redis`, `zap` (OWASP ZAP),
 The API container runs `alembic upgrade head` before starting uvicorn, so the
 schema is created automatically against Postgres.
 
+### Start the app (Docker Compose)
+
+```bash
+# From the project root (the folder containing docker-compose.yml)
+docker compose up --build -d
+```
+
+This builds and starts all services in the background: `db` (Postgres),
+`redis`, `zap` (OWASP ZAP), `api` (FastAPI), and `celery_worker`.
+
+- API: http://localhost:8000
+- Login: http://localhost:8000/auth/login
+- API docs: http://localhost:8000/docs
+- Health: http://localhost:8000/health -> `{"status":"ok"}`
+
+Stop the stack with `docker compose down`.
+
+### Restore the database from backup
+
+A full database dump is included at the project root as
+`vulnscope_database_backup.sql` (all tables + data). To restore it into the
+Postgres container:
+
+```bash
+# 1. Start the database (and redis) first
+docker compose up -d db redis
+
+# 2. Restore the dump into the vulnscope database
+docker exec -i vulnscope-db-1 psql -U vulnscope -d vulnscope < vulnscope_database_backup.sql
+
+# 3. Bring up the rest of the stack
+docker compose up -d
+```
+
+The dump contains all tables (`users`, `targets`, `scans`, `vulnerabilities`,
+`cert_watches`, `scheduled_scans`, plus `alembic_version`) and their current
+data. Restoring is optional — the schema is also auto-created by
+`alembic upgrade head` on first start if you prefer a clean database.
+
 ## Running tests
 
 ```bash
@@ -160,9 +213,12 @@ ruff check .
 
 | Method | Path                    | Auth | Description                                        |
 | ------ | ----------------------- | ---- | -------------------------------------------------- |
+| GET    | `/`                     | no   | Landing page                                       |
 | GET    | `/health`               | no   | Liveness probe -> `{"status":"ok"}`                |
 | POST   | `/auth/register`        | no   | Create a user, returns a JWT                        |
 | POST   | `/auth/login`           | no   | OAuth2 password form, returns a JWT                 |
+| GET    | `/auth/google`          | no   | Redirect to Google OAuth login                      |
+| GET    | `/auth/google/callback` | no   | Google OAuth callback (find-or-create user, set JWT) |
 | GET    | `/users/me`             | yes  | Current user                                        |
 | POST   | `/targets`              | yes  | Create a target, returns token + verification info  |
 | POST   | `/targets/{id}/verify`  | yes  | Run ownership verification                          |
@@ -173,8 +229,11 @@ ruff check .
 | POST   | `/certwatch/`           | yes  | Add a domain to CertWatch monitoring                |
 | DELETE | `/certwatch/{id}`       | yes  | Remove a domain from monitoring                     |
 | POST   | `/certwatch/{id}/check` | yes  | Re-check a domain's certificate now                 |
-| GET    | `/auth/google`          | no   | Redirect to Google OAuth login                      |
-| GET    | `/auth/google/callback` | no   | Google OAuth callback (find-or-create user, set JWT) |
+| GET    | `/scheduled_scans/`     | yes  | List scheduled/recurring scans                      |
+| POST   | `/scheduled_scans/`     | yes  | Create a recurring scan schedule                    |
+| GET    | `/admin/users`          | admin| List all users                                      |
+| GET    | `/admin/stats`          | admin| System statistics                                   |
+| GET    | `/reports/{scan_id}`    | yes  | Export scan report (PDF/HTML/JSON)                  |
 
 ## Ownership verification
 
@@ -225,21 +284,24 @@ lives in `app/services/tasks.py`. ZAP runs in daemon mode
 - All `/targets` routes require authentication, and users can only access their
   own targets.
 
-## What's NOT built yet
-
-The following are **intentionally not implemented** and are planned for future phases:
-
-- **Dashboards / frontend** — only FastAPI's interactive `/docs` is included (no React/Vue UI)
-- **Notifications** — email/Slack/webhook alerts for scan completion or critical findings
-
 ## What IS built (this phase)
 
+- **Auth** — OAuth2 password flow + JWT, bcrypt password hashing, "Continue with Google" OAuth 2.0 login
+- **Target ownership verification** — file-based (`<host>/<token>.txt`) and DNS TXT (`_vulnscope.<host>`) methods, with SSRF guard
+- **Vulnerability scanning** — OWASP ZAP sidecar orchestrated by Celery + Redis; spider + active scan; findings persisted as Vulnerability records
 - **CVE / CVSS / vulnerability data** — Full NVD enrichment: CVSS vectors, CWE IDs, vendor advisories, exploit availability, published/modified dates
 - **Reporting** — PDF (WeasyPrint), HTML, and JSON exports with risk summaries, CVE links, evidence, remediation code
+- **Dashboard** — Server-rendered Jinja2 UI with real-time stats, 7-day trend sparklines, vulnerability donut chart, recent scans, and severity breakdown
 - **DNS verification** — Real DNS TXT record lookup for `_vulnscope.<host>` (file method also supported)
 - **Admin features** — User management, global scan/target listing, system statistics, role promotion
 - **Scheduled/recurring scans** — Cron-based schedules with APScheduler, pause/resume, next-run tracking
 - **Scan comparison/diff** — Compare two scans for the same target: added/removed/changed vulnerabilities with risk/CVSS delta
-- **CertWatch (SSL/TLS monitoring)** — Monitor domains for certificate expiry, issuer, and days remaining; add/remove watches and re-check on demand. Gives VulnScope proactive certificate intelligence alongside vulnerability scanning.
+- **CertWatch (SSL/TLS monitoring)** — Monitor domains for certificate expiry, issuer, days remaining, and SSL grade; add/remove watches and re-check on demand
 - **Google OAuth 2.0 login** — "Continue with Google" button on login/register; users can sign in with any Gmail account. Creates accounts automatically on first login.
-- **Web UI** — Server-rendered login, register, dashboard, and CertWatch pages with animated transparent logo, password visibility toggle, and a full-screen background image slideshow (7 landscape + 7 portrait images, orientation-aware, 8s crossfade).
+- **Web UI** — Server-rendered login, register, dashboard, CertWatch, reports, settings, developers, and admin pages with animated transparent logo, password visibility toggle, and a full-screen background image slideshow (7 landscape + 7 portrait images, orientation-aware, 8s crossfade)
+
+## What's NOT built yet
+
+The following are **intentionally not implemented** and are planned for future phases:
+
+- **Notifications** — email/Slack/webhook alerts for scan completion or critical findings
