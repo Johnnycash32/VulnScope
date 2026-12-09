@@ -23,7 +23,7 @@ OAuth 2.0 login.
 - Scanning: OWASP ZAP (Docker sidecar, REST API)
 - Server-rendered UI: Jinja2 templates + Chart.js, vanilla JS/CSS
 - Reporting: WeasyPrint (PDF), HTML, JSON exports
-- DNS verification: dnspython (TXT `_vulnscope.<host>`)
+- Ownership verification: token file, DNS TXT (`_vulnscope.<host>`), or HTML meta tag
 - Scheduled scans: APScheduler
 - Config via pydantic-settings reading `.env`
 - Docker + docker-compose (api, db, redis, zap, celery_worker)
@@ -239,28 +239,31 @@ ruff check .
 
 ## Ownership verification
 
-- **file** (default): the platform fetches `https://<host>/<token>.txt` (with an
-  `http` fallback) using `httpx` (timeout 10s, follows redirects). Verification
-  succeeds only if the response is HTTP 200 **and** the body equals the token
-  exactly (after stripping whitespace).
-- **dns**: performs a real DNS TXT record lookup of `_vulnscope.<host>` using
-  `dnspython`; verification succeeds only if a matching TXT record is found.
+- **File upload**: the platform fetches `https://<host>/<token>.txt` (then tries
+  HTTP if needed). Verification succeeds only for HTTP 200 with a response body
+  exactly matching the token, with no extra whitespace.
+- **DNS TXT**: performs a DNS lookup for `_vulnscope.<host>` using `dnspython`;
+  verification succeeds only when a TXT record exactly matches the token.
+- **HTML meta tag**: fetches the HTTPS homepage and parses its `<head>` for
+  the tag `<meta name="vulnscope-site-verification" content="<token>">`.
 
-The dashboard's scan forms create a target and display the file verification
-instructions. Publish the exact token at the shown URL, then select **Verify
-ownership & start scan**. The scan starts only after the verification request
-succeeds; the UI does not treat an unverified target as verified.
+The dashboard presents these methods in tabs, with a copyable token and
+method-specific instructions. The Verify & Start Scan button calls
+`POST /targets/{id}/verify`, which checks file, DNS, and then the meta tag. Any
+one exact match verifies the target; if all checks fail, the API returns HTTP
+400 with a combined failure message. Scanning remains blocked until
+verification succeeds.
 
 ### SSRF protection
 
-All outbound fetches go through `app/services/ownership.py`, which rejects
+All outbound HTTP fetches go through `app/services/ownership.py`, which rejects
 non-`http(s)` schemes and any host that resolves to private, loopback,
-link-local, reserved, multicast, or otherwise non-public IP addresses **before**
-fetching.
+link-local, reserved, multicast, or otherwise non-public IP addresses before
+fetching. Redirect targets are checked by the same guard before following them.
 
-> Residual risks to address in later phases: DNS-rebinding between the guard's
-> resolution and the actual connection, and redirects to internal hosts. The
-> current guard resolves and validates before each fetch as required by the spec.
+> Residual risk: DNS rebinding between address validation and the HTTP
+> connection. The guard validates each URL, including every redirect target,
+> before the request.
 
 ## Scanning
 
@@ -298,12 +301,12 @@ unverified targets are paused and require verification before they can run.
 ## What IS built (this phase)
 
 - **Auth** — OAuth2 password flow + JWT, bcrypt password hashing, "Continue with Google" OAuth 2.0 login
-- **Target ownership verification** — file-based (`<host>/<token>.txt`) and DNS TXT (`_vulnscope.<host>`) methods, with SSRF guard
+- **Target ownership verification** — token file, DNS TXT (`_vulnscope.<host>`), and homepage HTML meta tag methods, with SSRF checks on requests and redirects
 - **Vulnerability scanning** — OWASP ZAP sidecar orchestrated by Celery + Redis; spider + active scan; findings persisted as Vulnerability records
 - **CVE / CVSS / vulnerability data** — Best-effort keyword searches against NVD for CVSS vectors, CWE IDs, vendor advisories, exploit-reference tags, and published/modified dates. ZAP alert names are not product/version identifiers, so returned CVEs are candidates rather than confirmed matches; CISA KEV is not queried.
 - **Reporting** — PDF (WeasyPrint), HTML, and JSON exports with risk summaries, CVE links, evidence, remediation code
 - **Dashboard** — Server-rendered Jinja2 UI with real-time stats, 7-day trend sparklines, vulnerability donut chart, recent scans, and severity breakdown
-- **DNS verification** — Real DNS TXT record lookup for `_vulnscope.<host>` (file method also supported)
+- **Ownership verification** — Dashboard tabs for file, DNS TXT, and HTML meta tag proofs; verification succeeds if any method matches the generated token
 - **Admin features** — User management, global scan/target listing, system statistics, role promotion
 - **Scheduled/recurring scans** — Cron-based schedules with APScheduler, pause/resume, next-run tracking, startup restoration, and verified-target enforcement
 - **Scan comparison/diff** — Compare two scans for the same target: added/removed/changed vulnerabilities with risk/CVSS delta

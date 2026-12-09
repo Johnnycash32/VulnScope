@@ -60,7 +60,8 @@ def verify_target(
     if not result.ok:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Verification failed: {result.reason}",
+            detail=result.reason
+            or "Verification failed. We could not find the token via File, DNS, or Meta Tag.",
         )
 
     target.verified_at = datetime.now(UTC)

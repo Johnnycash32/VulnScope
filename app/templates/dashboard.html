@@ -793,26 +793,127 @@ async function handleScan(e, urlId, btn) {
     }
     const target = await tRes.json();
     const panel = document.createElement('div');
-    panel.className = 'card p-5 mt-4 border border-cyan-500/30';
+    panel.className = 'card p-5 mt-4 border border-cyan-500/30 rounded-xl';
 
     const heading = document.createElement('h3');
-    heading.className = 'font-semibold text-cyan-300 mb-2';
+    heading.className = 'font-semibold text-cyan-300 text-lg mb-4';
     heading.textContent = 'Verify website ownership to continue';
 
-    const instructions = document.createElement('p');
-    instructions.className = 'text-sm text-gray-300 leading-relaxed';
-    instructions.textContent = target.instructions;
+    const methods = [
+      {
+        id: 'file',
+        label: 'File Upload (HTTP)',
+        description: `Create a file named ${target.token}.txt in your website's root directory containing exactly the token.`,
+        detailLabel: 'File URL (HTTPS, with HTTP fallback)',
+        detail: target.verification_url,
+      },
+      {
+        id: 'dns',
+        label: 'DNS TXT Record',
+        description: 'Add a TXT record to your domain DNS settings with the host _vulnscope and the value below.',
+        detailLabel: 'TXT record host',
+        detail: '_vulnscope',
+      },
+      {
+        id: 'meta',
+        label: 'HTML Meta Tag',
+        description: 'Add this meta tag inside the <head> of your homepage:',
+        detailLabel: 'Meta tag',
+        detail: `<meta name="vulnscope-site-verification" content="${target.token}">`,
+      },
+    ];
+    const tabBar = document.createElement('div');
+    tabBar.className = 'flex flex-wrap gap-2 border-b border-gray-700';
+    tabBar.setAttribute('role', 'tablist');
+    tabBar.setAttribute('aria-label', 'Ownership verification method');
+
+    const tabButtons = [];
+    const tabPanels = [];
+    methods.forEach((method, index) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.id = 'verification-tab-' + method.id;
+      tab.className = index === 0
+        ? 'px-4 py-2 text-sm font-medium border-b-2 border-cyan-400 text-cyan-300'
+        : 'px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-400 hover:text-white';
+      tab.textContent = method.label;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', 'verification-panel-' + method.id);
+      tab.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+      tab.tabIndex = index === 0 ? 0 : -1;
+
+      const tabPanel = document.createElement('div');
+      tabPanel.id = 'verification-panel-' + method.id;
+      tabPanel.className = 'pt-4';
+      tabPanel.setAttribute('role', 'tabpanel');
+      tabPanel.setAttribute('aria-labelledby', tab.id);
+      tabPanel.hidden = index !== 0;
+
+      const description = document.createElement('p');
+      description.className = 'text-sm text-gray-300 leading-relaxed mb-4';
+      description.textContent = method.description;
+
+      const detailLabel = document.createElement('p');
+      detailLabel.className = 'text-xs text-gray-500 mb-1';
+      detailLabel.textContent = method.detailLabel;
+
+      const detail = document.createElement('code');
+      detail.className = 'block text-xs text-gray-300 mono break-all mb-4';
+      detail.textContent = method.detail;
+
+      const tokenBox = document.createElement('div');
+      tokenBox.className = 'flex items-center gap-2 rounded-lg border border-gray-700 bg-black/30 p-3';
+
+      const tokenValue = document.createElement('code');
+      tokenValue.className = 'mono text-sm text-cyan-200 break-all flex-1 select-all';
+      tokenValue.textContent = target.token;
+
+      const copyButton = document.createElement('button');
+      copyButton.type = 'button';
+      copyButton.className = 'shrink-0 rounded-md border border-gray-600 px-3 py-1.5 text-xs text-gray-200 hover:bg-white/10';
+      copyButton.textContent = 'Copy';
+
+      const copyStatus = document.createElement('p');
+      copyStatus.className = 'text-xs text-gray-400 mt-2';
+      copyStatus.setAttribute('aria-live', 'polite');
+
+      copyButton.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(target.token);
+          copyStatus.textContent = 'Verification token copied.';
+        } catch {
+          copyStatus.textContent = 'Copy unavailable. Select and copy the token above.';
+        }
+      });
+
+      tokenBox.append(tokenValue, copyButton);
+      tabPanel.append(description, detailLabel, detail, tokenBox, copyStatus);
+      tabBar.append(tab);
+      tabButtons.push(tab);
+      tabPanels.push(tabPanel);
+      tab.addEventListener('click', () => {
+        tabButtons.forEach((button, buttonIndex) => {
+          const active = buttonIndex === index;
+          button.setAttribute('aria-selected', active ? 'true' : 'false');
+          button.tabIndex = active ? 0 : -1;
+          button.className = active
+            ? 'px-4 py-2 text-sm font-medium border-b-2 border-cyan-400 text-cyan-300'
+            : 'px-4 py-2 text-sm font-medium border-b-2 border-transparent text-gray-400 hover:text-white';
+          tabPanels[buttonIndex].hidden = !active;
+        });
+      });
+    });
 
     const feedback = document.createElement('p');
-    feedback.className = 'text-sm mt-3';
+    feedback.className = 'text-sm mt-4';
     feedback.setAttribute('role', 'status');
 
     const verifyButton = document.createElement('button');
     verifyButton.type = 'button';
-    verifyButton.className = 'bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-4 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-50';
-    verifyButton.textContent = 'Verify ownership & start scan';
+    verifyButton.className = 'mt-4 bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-5 py-2.5 rounded-lg text-sm hover:opacity-90 disabled:opacity-50';
+    verifyButton.textContent = 'Verify & Start Scan';
 
-    panel.append(heading, instructions, feedback, verifyButton);
+    panel.append(heading, tabBar, ...tabPanels, feedback, verifyButton);
     form.after(panel);
     btn.innerHTML = '<i class="fas fa-shield-alt"></i> Verification pending';
 
@@ -850,7 +951,7 @@ async function handleScan(e, urlId, btn) {
         feedback.className = 'text-sm mt-3 text-red-300';
         feedback.textContent = 'Unable to start scan: ' + err.message;
         verifyButton.disabled = false;
-        verifyButton.textContent = 'Verify ownership & start scan';
+        verifyButton.textContent = 'Verify & Start Scan';
       }
     });
   } catch (err) {
