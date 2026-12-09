@@ -766,6 +766,11 @@ if ('Notification' in window && Notification.permission === 'default') { Notific
 // --- Start Scan (shared by hero form and New Scan tab) ---
 async function handleScan(e, urlId, btn) {
   e.preventDefault();
+  const form = e.currentTarget;
+  if (!(form instanceof HTMLFormElement)) {
+    alert('Unable to prepare target verification. Please try again.');
+    return;
+  }
   const input = document.getElementById(urlId);
   let url = input.value.trim();
   if (!url) { alert('Please enter a website URL'); return; }
@@ -808,7 +813,7 @@ async function handleScan(e, urlId, btn) {
     verifyButton.textContent = 'Verify ownership & start scan';
 
     panel.append(heading, instructions, feedback, verifyButton);
-    e.currentTarget.after(panel);
+    form.after(panel);
     btn.innerHTML = '<i class="fas fa-shield-alt"></i> Verification pending';
 
     verifyButton.addEventListener('click', async () => {
