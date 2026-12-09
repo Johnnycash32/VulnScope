@@ -806,6 +806,12 @@ async function handleScan(e, urlId, btn) {
         description: `Create a file named ${target.token}.txt in your website's root directory containing exactly the token.`,
         detailLabel: 'File URL (HTTPS, with HTTP fallback)',
         detail: target.verification_url,
+        steps: [
+          'Log into your website\'s hosting control panel (like cPanel or FTP).',
+          'Go to your root folder (usually named \'public_html\' or \'www\').',
+          'Create a new text file and name it exactly: ' + target.token + '.txt',
+          'Paste the token inside the file, save it, and click Verify.',
+        ],
       },
       {
         id: 'dns',
@@ -813,6 +819,13 @@ async function handleScan(e, urlId, btn) {
         description: 'Add a TXT record to your domain DNS settings with the host _vulnscope and the value below.',
         detailLabel: 'TXT record host',
         detail: '_vulnscope',
+        steps: [
+          'Log into your domain registrar (GoDaddy, Namecheap, Cloudflare, etc.).',
+          'Find the DNS Management or DNS Zone Editor.',
+          'Add a new record. Set Type to: TXT.',
+          'Set Name/Host to: _vulnscope (or _vulnscope.yourdomain.com).',
+          'Set the Value/Content to the token, save, and click Verify. (May take 5-30 mins to update).',
+        ],
       },
       {
         id: 'meta',
@@ -820,6 +833,12 @@ async function handleScan(e, urlId, btn) {
         description: 'Add this meta tag inside the <head> of your homepage:',
         detailLabel: 'Meta tag',
         detail: `<meta name="vulnscope-site-verification" content="${target.token}">`,
+        steps: [
+          'Open your website\'s main code file (usually index.html).',
+          'Find the <head> section at the top of the file.',
+          'Paste the Meta Tag provided above right below your <title> tag.',
+          'Save the file, upload it to your server, and click Verify.',
+        ],
       },
     ];
     const tabBar = document.createElement('div');
@@ -887,7 +906,26 @@ async function handleScan(e, urlId, btn) {
       });
 
       tokenBox.append(tokenValue, copyButton);
-      tabPanel.append(description, detailLabel, detail, tokenBox, copyStatus);
+
+      const helpDetails = document.createElement('details');
+      helpDetails.className = 'mt-4 text-sm text-gray-400';
+      const summary = document.createElement('summary');
+      summary.className = 'text-cyan-400 hover:text-cyan-300 font-semibold outline-none';
+      summary.innerHTML = '<i class="fas fa-question-circle mr-1"></i> Need help? Show step-by-step instructions';
+      const helpBox = document.createElement('div');
+      helpBox.className = 'mt-2 pl-5 space-y-1 bg-black/30 p-3 rounded border border-gray-800';
+      const ol = document.createElement('ol');
+      ol.className = 'list-decimal ml-4 space-y-1';
+      method.steps.forEach((stepText) => {
+        const li = document.createElement('li');
+        li.textContent = stepText;
+        ol.appendChild(li);
+      });
+      helpBox.appendChild(ol);
+      helpDetails.appendChild(summary);
+      helpDetails.appendChild(helpBox);
+
+      tabPanel.append(description, detailLabel, detail, tokenBox, copyStatus, helpDetails);
       tabBar.append(tab);
       tabButtons.push(tab);
       tabPanels.push(tabPanel);
