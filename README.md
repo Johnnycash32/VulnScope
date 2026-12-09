@@ -210,6 +210,82 @@ services are required. Outbound HTTP in verification tests is mocked.
 ruff check .
 ```
 
+## How to use the app
+
+### 1. Start the app
+
+**With Docker:**
+```bash
+docker compose up --build -d
+```
+Then open http://localhost:8000 and log in (or register).
+
+### 2. Create an account
+
+- Go to http://localhost:8000/auth/register (or /auth/login if you already have an account).
+- Alternatively, click **"Continue with Google"** to sign in with any Gmail account (an account is created automatically on first login).
+
+### 3. Add a target (website you want to scan)
+
+On the Dashboard / New Scan page:
+
+1. Enter your website URL (e.g. `https://example.com`).
+2. Check the authorization box (confirm you own or have permission to test the domain).
+3. Click **Start Scan**.
+4. VulnScope creates a target and generates a verification token. A verification panel appears with three tabs.
+
+### 4. Verify ownership (required before scanning)
+
+Choose one of three methods in the verification panel:
+
+**A) File Upload**
+- Click **"Need help? Show step-by-step instructions"** under the File Upload tab for a walkthrough.
+- Copy the token, create a file named `{token}.txt` in your site's root folder (e.g. `public_html` or `www`), paste the token inside exactly (no extra spaces/newlines), save it, then click **Verify & Start Scan**.
+
+**B) DNS TXT Record**
+- Copy the token.
+- Log into your domain registrar (GoDaddy, Namecheap, Cloudflare, etc.) → DNS Management / Zone Editor.
+- Add a new record: Type `TXT`, Name/Host `_vulnscope` (or `_vulnscope.yourdomain.com`), Value/Content = the token.
+- Save. DNS changes may take 5–30 minutes to propagate, then click **Verify & Start Scan**.
+
+**C) HTML Meta Tag**
+- Copy the meta tag shown (e.g. `<meta name="vulnscope-site-verification" content="...">`).
+- Open your site's main page file (usually `index.html`).
+- Paste the meta tag inside the `<head>` section, right below your `<title>` tag.
+- Save, upload to your server, then click **Verify & Start Scan**.
+
+Verification checks File → DNS → Meta Tag in order. Any one exact match verifies the target; scanning stays blocked until verification succeeds.
+
+### 5. Start and view scans
+
+Once verified:
+
+1. Click **Verify & Start Scan** — the scan begins and results appear in 1–3 minutes.
+2. The dashboard auto-refreshes when a running scan completes.
+3. View findings on the Dashboard (stats, severity donut, recent scans) or in **Scan History**.
+4. Click **Details →** on any scan for the full vulnerability list with CVSS scores, risk levels, and remediation code.
+
+### 6. Export a report
+
+From a scan's detail view or the Reports page:
+
+- PDF: `/scans/{scan_id}/report?format=pdf`
+- HTML: `/scans/{scan_id}/report?format=html`
+- JSON: `/scans/{scan_id}/report?format=json`
+
+### 7. CertWatch (SSL/TLS monitoring)
+
+- Go to **CertWatch** in the sidebar.
+- Add a domain (e.g. `example.com`) to monitor its certificate expiry, issuer, and days remaining.
+- Use **Re-check** to check a domain's certificate on demand. CertWatch relies on an external API integration (bring-your-own API key).
+
+### Admin Panel (admins only)
+
+- Users with the `admin` role see **Admin Panel** in the sidebar.
+- View all users, targets, scans, and system statistics; promote/demote users.
+
+---
+
 ## API overview
 
 | Method | Path                    | Auth | Description                                        |
