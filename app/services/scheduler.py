@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 
 import croniter
@@ -13,6 +14,7 @@ from app.models.target import Target  # noqa: F401
 from app.services.tasks import run_zap_scan
 
 _scheduler: BackgroundScheduler | None = None
+logger = logging.getLogger(__name__)
 
 
 def get_scheduler() -> BackgroundScheduler:
@@ -32,7 +34,17 @@ def _schedule_existing_jobs() -> None:
             select(ScheduledScan).where(ScheduledScan.status == "active")
         ).all()
         for sched in scheduled_scans:
+            target = db.get(Target, sched.target_id)
+            if target is None or target.verified_at is None:
+                sched.status = "paused"
+                db.add(sched)
+                logger.warning(
+                    "Paused scheduled scan %s because its target is not verified",
+                    sched.id,
+                )
+                continue
             _add_job(sched)
+        db.commit()
     finally:
         db.close()
 
@@ -66,6 +78,17 @@ def _add_job(sched: ScheduledScan) -> None:
             if not sched_refreshed or sched_refreshed.status != "active":
                 return
 
+            target = db.get(Target, sched_refreshed.target_id)
+            if target is None or target.verified_at is None:
+                sched_refreshed.status = "paused"
+                db.add(sched_refreshed)
+                db.commit()
+                logger.warning(
+                    "Paused scheduled scan %s because its target is not verified",
+                    sched_refreshed.id,
+                )
+                return
+
             # Create a new scan record
             scan = Scan(target_id=sched_refreshed.target_id, status="pending")
             db.add(scan)
@@ -80,7 +103,7 @@ def _add_job(sched: ScheduledScan) -> None:
             db.commit()
 
             # Enqueue the scan task
-            run_zap_scan.delay(scan.id, sched_refreshed.target.url)
+            run_zap_scan.delay(scan.id, target.url)
 
         except Exception:  # noqa: BLE001
             db.rollback()

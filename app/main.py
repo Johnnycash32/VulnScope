@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Request, status
@@ -22,6 +24,7 @@ from app.models.certwatch import CertWatch
 from app.models.scan import Scan, Vulnerability
 from app.models.target import Target
 from app.models.user import User
+from app.services.scheduler import get_scheduler, shutdown_scheduler
 
 templates = Jinja2Templates(directory="app/templates")
 
@@ -39,10 +42,20 @@ def _connected_integrations(user: User) -> list[str]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        get_scheduler()
+        try:
+            yield
+        finally:
+            shutdown_scheduler()
+
     app = FastAPI(
         title="VulnScope API",
         version="0.1.0",
-        description="VulnScope - vulnerability assessment platform (backend foundation).",
+        description="VulnScope vulnerability assessment API and web application.",
+        lifespan=lifespan,
     )
 
     if settings.cors_origins:

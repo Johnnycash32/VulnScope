@@ -92,6 +92,7 @@ environment (or `.env`) via `pydantic-settings`.
 | `ZAP_API_KEY`                | _(empty)_                  | ZAP API key, only if ZAP auth is enabled.                     |
 | `GOOGLE_CLIENT_ID`           | _(empty)_                  | Google OAuth 2.0 client ID for "Continue with Google".        |
 | `GOOGLE_CLIENT_SECRET`       | _(empty)_                  | Google OAuth 2.0 client secret.                               |
+| `GOOGLE_REDIRECT_URI`         | `http://localhost:8000/auth/google/callback` | OAuth callback URL registered with Google. |
 
 > `CORS_ORIGINS` is a JSON array, e.g. `["http://localhost:3000"]`.
 
@@ -213,7 +214,7 @@ ruff check .
 
 | Method | Path                    | Auth | Description                                        |
 | ------ | ----------------------- | ---- | -------------------------------------------------- |
-| GET    | `/`                     | no   | Landing page                                       |
+| GET    | `/`                     | no   | Redirect to dashboard or login                     |
 | GET    | `/health`               | no   | Liveness probe -> `{"status":"ok"}`                |
 | POST   | `/auth/register`        | no   | Create a user, returns a JWT                        |
 | POST   | `/auth/login`           | no   | OAuth2 password form, returns a JWT                 |
@@ -225,15 +226,16 @@ ruff check .
 | GET    | `/targets`              | yes  | List the current user's targets                     |
 | POST   | `/scans/{target_id}`    | yes  | Start a ZAP scan for a verified target              |
 | GET    | `/scans/{scan_id}`      | yes  | Get scan status and findings                        |
-| GET    | `/certwatch/`           | yes  | List monitored domains and certificate status       |
-| POST   | `/certwatch/`           | yes  | Add a domain to CertWatch monitoring                |
+| GET    | `/certwatch`            | yes  | List monitored domains and certificate status       |
+| POST   | `/certwatch`            | yes  | Add a domain to CertWatch monitoring                |
 | DELETE | `/certwatch/{id}`       | yes  | Remove a domain from monitoring                     |
 | POST   | `/certwatch/{id}/check` | yes  | Re-check a domain's certificate now                 |
-| GET    | `/scheduled-scans/`     | yes  | List scheduled/recurring scans                      |
-| POST   | `/scheduled-scans/`     | yes  | Create a recurring scan schedule                    |
+| GET    | `/scheduled-scans`      | yes  | List scheduled/recurring scans                      |
+| POST   | `/scheduled-scans`      | yes  | Create a recurring scan schedule for a verified target |
 | GET    | `/admin/users`          | admin| List all users                                      |
 | GET    | `/admin/stats`          | admin| System statistics                                   |
 | GET    | `/scans/{scan_id}/report`| yes | Export scan report (PDF/HTML/JSON)                  |
+| GET    | `/scans/{scan_id}/compare` | yes | Compare findings with a baseline scan              |
 
 ## Ownership verification
 
@@ -243,6 +245,11 @@ ruff check .
   exactly (after stripping whitespace).
 - **dns**: performs a real DNS TXT record lookup of `_vulnscope.<host>` using
   `dnspython`; verification succeeds only if a matching TXT record is found.
+
+The dashboard's scan forms create a target and display the file verification
+instructions. Publish the exact token at the shown URL, then select **Verify
+ownership & start scan**. The scan starts only after the verification request
+succeeds; the UI does not treat an unverified target as verified.
 
 ### SSRF protection
 
@@ -260,7 +267,8 @@ fetching.
 Scanning is orchestrated by Celery and performed by the OWASP ZAP sidecar:
 
 1. `POST /scans/{target_id}` creates a `Scan` record (status `pending`) and
-   enqueues the Celery task `run_zap_scan(scan_id, target.url)`.
+   enqueues the Celery task `run_zap_scan(scan_id, target.url)`. The target
+   must pass ownership verification first; unverified targets are rejected.
 2. The Celery worker (`celery_worker` service) runs the task:
    - sets the scan to `running`,
    - runs a ZAP spider (crawl) on the target URL and waits for completion,
@@ -273,6 +281,9 @@ All ZAP API calls are isolated in `app/services/zap_client.py`; the task logic
 lives in `app/services/tasks.py`. ZAP runs in daemon mode
 (`zap.sh -daemon -host 0.0.0.0 -port 8080 ...`) and is reachable at
 `http://zap:8080` from the API and worker containers.
+
+Active recurring schedules are restored when the API starts. Schedules for
+unverified targets are paused and require verification before they can run.
 
 ## Security notes
 
@@ -289,12 +300,12 @@ lives in `app/services/tasks.py`. ZAP runs in daemon mode
 - **Auth** — OAuth2 password flow + JWT, bcrypt password hashing, "Continue with Google" OAuth 2.0 login
 - **Target ownership verification** — file-based (`<host>/<token>.txt`) and DNS TXT (`_vulnscope.<host>`) methods, with SSRF guard
 - **Vulnerability scanning** — OWASP ZAP sidecar orchestrated by Celery + Redis; spider + active scan; findings persisted as Vulnerability records
-- **CVE / CVSS / vulnerability data** — Keyword-based NVD enrichment: CVSS vectors, CWE IDs, vendor advisories, exploit availability, published/modified dates
+- **CVE / CVSS / vulnerability data** — Best-effort keyword searches against NVD for CVSS vectors, CWE IDs, vendor advisories, exploit-reference tags, and published/modified dates. ZAP alert names are not product/version identifiers, so returned CVEs are candidates rather than confirmed matches; CISA KEV is not queried.
 - **Reporting** — PDF (WeasyPrint), HTML, and JSON exports with risk summaries, CVE links, evidence, remediation code
 - **Dashboard** — Server-rendered Jinja2 UI with real-time stats, 7-day trend sparklines, vulnerability donut chart, recent scans, and severity breakdown
 - **DNS verification** — Real DNS TXT record lookup for `_vulnscope.<host>` (file method also supported)
 - **Admin features** — User management, global scan/target listing, system statistics, role promotion
-- **Scheduled/recurring scans** — Cron-based schedules with APScheduler, pause/resume, next-run tracking
+- **Scheduled/recurring scans** — Cron-based schedules with APScheduler, pause/resume, next-run tracking, startup restoration, and verified-target enforcement
 - **Scan comparison/diff** — Compare two scans for the same target: added/removed/changed vulnerabilities with risk/CVSS delta
 - **CertWatch (SSL/TLS monitoring)** — Monitor domains for certificate expiry, issuer, days remaining, and SSL grade via an external CertWatch API integration (bring-your-own API key); add/remove watches and re-check on demand
 - **Google OAuth 2.0 login** — "Continue with Google" button on login/register; users can sign in with any Gmail account. Creates accounts automatically on first login.

@@ -774,7 +774,7 @@ async function handleScan(e, urlId, btn) {
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
   const orig = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Scanning...';
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparing verification...';
   try {
     const tRes = await fetch('/targets', {
       method: 'POST',
@@ -787,14 +787,67 @@ async function handleScan(e, urlId, btn) {
       throw new Error(err.detail || 'Failed to create target');
     }
     const target = await tRes.json();
-    await fetch('/targets/' + target.target_id + '/verify', { method: 'POST', credentials: 'include' }).catch(() => {});
-    const sRes = await fetch('/scans/' + target.target_id, { method: 'POST', credentials: 'include' });
-    if (!sRes.ok) {
-      const err = await sRes.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to start scan');
-    }
-    alert('Scan started for ' + url + '! Results appear in 1-3 min; the page auto-refreshes when done.');
-    window.location.reload();
+    const panel = document.createElement('div');
+    panel.className = 'card p-5 mt-4 border border-cyan-500/30';
+
+    const heading = document.createElement('h3');
+    heading.className = 'font-semibold text-cyan-300 mb-2';
+    heading.textContent = 'Verify website ownership to continue';
+
+    const instructions = document.createElement('p');
+    instructions.className = 'text-sm text-gray-300 leading-relaxed';
+    instructions.textContent = target.instructions;
+
+    const feedback = document.createElement('p');
+    feedback.className = 'text-sm mt-3';
+    feedback.setAttribute('role', 'status');
+
+    const verifyButton = document.createElement('button');
+    verifyButton.type = 'button';
+    verifyButton.className = 'bg-gradient-to-r from-green-500 to-cyan-500 text-black font-semibold px-4 py-2 rounded-lg text-sm hover:opacity-90 disabled:opacity-50';
+    verifyButton.textContent = 'Verify ownership & start scan';
+
+    panel.append(heading, instructions, feedback, verifyButton);
+    e.currentTarget.after(panel);
+    btn.innerHTML = '<i class="fas fa-shield-alt"></i> Verification pending';
+
+    verifyButton.addEventListener('click', async () => {
+      verifyButton.disabled = true;
+      verifyButton.textContent = 'Checking ownership...';
+      feedback.className = 'text-sm mt-3 text-gray-300';
+      feedback.textContent = '';
+      try {
+        const vRes = await fetch('/targets/' + target.target_id + '/verify', {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (!vRes.ok) {
+          const err = await vRes.json().catch(() => ({}));
+          throw new Error(err.detail || 'Ownership verification failed');
+        }
+
+        const sRes = await fetch('/scans/' + target.target_id, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (!sRes.ok) {
+          const err = await sRes.json().catch(() => ({}));
+          throw new Error(err.detail || 'Failed to start scan');
+        }
+
+        const scan = await sRes.json();
+        feedback.className = 'text-sm mt-3 text-green-300';
+        feedback.textContent = 'Ownership verified. Scan #' + scan.id + ' started for ' + url + '.';
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-check"></i> Scan started';
+        setTimeout(() => window.location.reload(), 1200);
+      } catch (err) {
+        feedback.className = 'text-sm mt-3 text-red-300';
+        feedback.textContent = 'Unable to start scan: ' + err.message;
+        verifyButton.disabled = false;
+        verifyButton.textContent = 'Verify ownership & start scan';
+      }
+    });
   } catch (err) {
     alert('Error: ' + err.message);
     btn.disabled = false;

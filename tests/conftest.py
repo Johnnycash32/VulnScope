@@ -9,6 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.main as app_main
 import app.models.scan  # noqa: F401
 import app.models.target  # noqa: F401
 import app.models.user  # noqa: F401
@@ -58,7 +59,10 @@ def session_factory(db_engine: Engine):
 
 
 @pytest.fixture()
-def client(db_engine: Engine) -> Iterator[TestClient]:
+def client(db_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(app_main, "get_scheduler", lambda: None)
+    monkeypatch.setattr(app_main, "shutdown_scheduler", lambda: None)
+
     testing_session = sessionmaker(
         bind=db_engine,
         autocommit=False,

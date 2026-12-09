@@ -107,8 +107,8 @@ def test_run_zap_scan_saves_vulnerabilities(
         assert hasattr(v, "remediation_code")
 
 
-def test_scan_auto_verifies_unverified_target(
-    client: TestClient, register: Any
+def test_scan_rejects_unverified_target(
+    client: TestClient, register: Any, db_session: SessionLocal
 ) -> None:
     reg = register()
     headers = reg["headers"]
@@ -121,9 +121,13 @@ def test_scan_auto_verifies_unverified_target(
     assert target.status_code == 201
     target_id = target.json()["target_id"]
 
-    created = client.post(f"/scans/{target_id}", headers=headers)
-    assert created.status_code == 201, created.text
-    assert created.json()["status"] == "pending"
+    response = client.post(f"/scans/{target_id}", headers=headers)
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == "Target not verified"
+
+    row = db_session.get(Target, target_id)
+    assert row is not None
+    assert row.verified_at is None
 
 
 def test_scan_requires_auth(client: TestClient) -> None:

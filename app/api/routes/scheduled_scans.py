@@ -78,6 +78,8 @@ def create_scheduled_scan(
     target = db.get(Target, data.target_id)
     if not target or target.user_id != user.id:
         raise HTTPException(status_code=404, detail="Target not found")
+    if target.verified_at is None:
+        raise HTTPException(status_code=403, detail="Target not verified")
 
     sched = ScheduledScan(
         target_id=data.target_id,
