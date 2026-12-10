@@ -8,7 +8,6 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
@@ -49,8 +48,7 @@ def logout() -> RedirectResponse:
 
 @router.get("/google")
 async def google_login(request: Request):
-    settings = get_settings()
-    redirect_uri = settings.google_redirect_uri
+    redirect_uri = str(request.base_url).rstrip("/") + "/auth/google/callback"
     return await oauth.google.authorize_redirect(request, redirect_uri)
 
 
